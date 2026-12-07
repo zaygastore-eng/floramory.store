@@ -55,6 +55,283 @@ export function getPhotoboothTheme(value: unknown): PhotoboothTheme {
   return PHOTOBOOTH_THEMES.find((theme) => theme.id === id) || PHOTOBOOTH_THEMES[0];
 }
 
+/* ── Photobooth Studio Config (Layout, Filter, Motif, Stiker, Footer) ── */
+
+export type PhotoboothLayoutId = "strip-1x4" | "grid-2x2" | "strip-1x3" | "strip-1x2";
+export type PhotoboothFilterId =
+  | "original"
+  | "warm-film"
+  | "soft-glow"
+  | "rosy-pastel"
+  | "vintage-sepia"
+  | "noir-bw";
+export type PhotoboothFramePatternId =
+  | "solid"
+  | "lace-atelier"
+  | "gingham-blush"
+  | "gingham-sky"
+  | "polka-cream"
+  | "film-analog"
+  | "gradient-rose"
+  | "gradient-midnight";
+export type PhotoboothStickerPackId =
+  | "none"
+  | "coquette-bows"
+  | "starry-sparkle"
+  | "botanical-flora"
+  | "birthday-party"
+  | "sweet-hearts"
+  | "graduation-cap";
+
+export interface VaultPhotoboothConfig {
+  layout: PhotoboothLayoutId;
+  filter: PhotoboothFilterId;
+  pattern: PhotoboothFramePatternId;
+  stickerPack: PhotoboothStickerPackId;
+  footerText: string;
+  customColor?: string;
+}
+
+export const DEFAULT_PHOTOBOOTH_CONFIG: VaultPhotoboothConfig = {
+  layout: "grid-2x2",
+  filter: "original",
+  pattern: "solid",
+  stickerPack: "none",
+  footerText: "",
+};
+
+export const PHOTOBOOTH_LAYOUTS: ReadonlyArray<{
+  id: PhotoboothLayoutId;
+  label: string;
+  note: string;
+  slots: number;
+}> = [
+  { id: "strip-1x4", label: "1×4 Strip", note: "Klasik vertikal 4 foto", slots: 4 },
+  { id: "grid-2x2", label: "2×2 Grid", note: "Kolase kotak 4 foto", slots: 4 },
+  { id: "strip-1x3", label: "1×3 Trio", note: "Strip 3 foto vertikal", slots: 3 },
+  { id: "strip-1x2", label: "1×2 Duo", note: "Polaroid 2 foto", slots: 2 },
+] as const;
+
+export const PHOTOBOOTH_FILTERS: ReadonlyArray<{
+  id: PhotoboothFilterId;
+  label: string;
+  css: string;
+  swatchTint: string;
+}> = [
+  { id: "original", label: "Original", css: "none", swatchTint: "transparent" },
+  {
+    id: "warm-film",
+    label: "Warm Film",
+    css: "sepia(0.18) saturate(1.18) contrast(1.04) brightness(1.03)",
+    swatchTint: "rgba(255, 198, 130, 0.28)",
+  },
+  {
+    id: "soft-glow",
+    label: "Soft Glow",
+    css: "brightness(1.08) contrast(0.95) saturate(1.06)",
+    swatchTint: "rgba(255, 240, 235, 0.35)",
+  },
+  {
+    id: "rosy-pastel",
+    label: "Rosy Pastel",
+    css: "sepia(0.12) hue-rotate(-10deg) saturate(1.16) brightness(1.05)",
+    swatchTint: "rgba(246, 178, 196, 0.28)",
+  },
+  {
+    id: "vintage-sepia",
+    label: "Vintage",
+    css: "sepia(0.45) contrast(1.08) brightness(0.96) saturate(0.88)",
+    swatchTint: "rgba(176, 134, 92, 0.32)",
+  },
+  {
+    id: "noir-bw",
+    label: "Noir B&W",
+    css: "grayscale(1) contrast(1.16) brightness(1.02)",
+    swatchTint: "rgba(35, 35, 35, 0.35)",
+  },
+] as const;
+
+export const PHOTOBOOTH_PATTERNS: ReadonlyArray<{
+  id: PhotoboothFramePatternId;
+  label: string;
+  group: "atelier" | "playful" | "retro";
+}> = [
+  { id: "solid", label: "Polos", group: "atelier" },
+  { id: "lace-atelier", label: "Renda", group: "atelier" },
+  { id: "gradient-rose", label: "Gradasi Rose", group: "atelier" },
+  { id: "gingham-blush", label: "Gingham Pink", group: "playful" },
+  { id: "gingham-sky", label: "Gingham Sky", group: "playful" },
+  { id: "polka-cream", label: "Polkadot", group: "playful" },
+  { id: "film-analog", label: "Film Analog", group: "retro" },
+  { id: "gradient-midnight", label: "Gradasi Noir", group: "retro" },
+] as const;
+
+export const PHOTOBOOTH_STICKER_PACKS: ReadonlyArray<{
+  id: PhotoboothStickerPackId;
+  label: string;
+  previewGlyph: string;
+}> = [
+  { id: "none", label: "Polos", previewGlyph: "○" },
+  { id: "coquette-bows", label: "Coquette Bows", previewGlyph: "🎀" },
+  { id: "starry-sparkle", label: "Starry Sparkle", previewGlyph: "✨" },
+  { id: "botanical-flora", label: "Botanical Flora", previewGlyph: "🌸" },
+  { id: "birthday-party", label: "Birthday Pop", previewGlyph: "🎂" },
+  { id: "sweet-hearts", label: "Sweet Hearts", previewGlyph: "💗" },
+  { id: "graduation-cap", label: "Graduation", previewGlyph: "🎓" },
+] as const;
+
+export const PHOTOBOOTH_EXTRA_COLORS: ReadonlyArray<{ color: string; name: string }> = [
+  { color: "#FFFFFF", name: "Pure White" },
+  { color: "#FFF1A8", name: "Butter Yellow" },
+  { color: "#D9CCFF", name: "Lavender Mist" },
+  { color: "#FFDBC2", name: "Peach Sorbet" },
+  { color: "#2D211E", name: "Dark Espresso" },
+] as const;
+
+const LAYOUT_IDS = new Set<string>(PHOTOBOOTH_LAYOUTS.map((l) => l.id));
+const FILTER_IDS = new Set<string>(PHOTOBOOTH_FILTERS.map((f) => f.id));
+const PATTERN_IDS = new Set<string>(PHOTOBOOTH_PATTERNS.map((p) => p.id));
+const STICKER_PACK_IDS = new Set<string>(PHOTOBOOTH_STICKER_PACKS.map((s) => s.id));
+const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+
+export function normalizePhotoboothConfig(value: unknown): VaultPhotoboothConfig {
+  const raw = (value && typeof value === "object" && !Array.isArray(value)
+    ? value
+    : {}) as Record<string, unknown>;
+
+  const layout = String(raw.layout || "").trim().toLowerCase();
+  const filter = String(raw.filter || "").trim().toLowerCase();
+  const pattern = String(raw.pattern || "").trim().toLowerCase();
+  const stickerPack = String(raw.stickerPack || "").trim().toLowerCase();
+  const footerText = String(raw.footerText || "").trim().slice(0, 48);
+  const customColorRaw = String(raw.customColor || "").trim();
+
+  return {
+    layout: LAYOUT_IDS.has(layout) ? (layout as PhotoboothLayoutId) : DEFAULT_PHOTOBOOTH_CONFIG.layout,
+    filter: FILTER_IDS.has(filter) ? (filter as PhotoboothFilterId) : DEFAULT_PHOTOBOOTH_CONFIG.filter,
+    pattern: PATTERN_IDS.has(pattern)
+      ? (pattern as PhotoboothFramePatternId)
+      : DEFAULT_PHOTOBOOTH_CONFIG.pattern,
+    stickerPack: STICKER_PACK_IDS.has(stickerPack)
+      ? (stickerPack as PhotoboothStickerPackId)
+      : DEFAULT_PHOTOBOOTH_CONFIG.stickerPack,
+    footerText,
+    ...(HEX_COLOR_RE.test(customColorRaw) ? { customColor: customColorRaw.toUpperCase() } : {}),
+  };
+}
+
+export function getPhotoboothFilterCss(filterId: PhotoboothFilterId): string {
+  return PHOTOBOOTH_FILTERS.find((f) => f.id === filterId)?.css || "none";
+}
+
+export function isLightHexColor(hex: string): boolean {
+  if (!HEX_COLOR_RE.test(hex)) return true;
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.56;
+}
+
+export interface ResolvedPhotoboothSurface {
+  bg: string;
+  border: string;
+  text: string;
+  isDark: boolean;
+  logoSrc: string;
+  backgroundImage?: string;
+}
+
+export function resolvePhotoboothSurface(
+  theme: PhotoboothTheme,
+  config: VaultPhotoboothConfig
+): ResolvedPhotoboothSurface {
+  if (config.pattern === "film-analog") {
+    return {
+      bg: "#161415",
+      border: "#383335",
+      text: "#F5EEE4",
+      isDark: true,
+      logoSrc: "/a-chapter-logo-light.png",
+    };
+  }
+  if (config.pattern === "gradient-midnight") {
+    return {
+      bg: "#261217",
+      border: "#4F232D",
+      text: "#FAF3E8",
+      isDark: true,
+      logoSrc: "/a-chapter-logo-light.png",
+      backgroundImage: "linear-gradient(180deg, #531B21 0%, #1F1215 100%)",
+    };
+  }
+  if (config.pattern === "gradient-rose") {
+    return {
+      bg: "#F8DCE1",
+      border: "#E5B4BE",
+      text: "#531B21",
+      isDark: false,
+      logoSrc: "/a-chapter-logo.png",
+      backgroundImage: "linear-gradient(180deg, #FCEBEF 0%, #F4CBD4 55%, #FAF7F2 100%)",
+    };
+  }
+  if (config.pattern === "gingham-blush") {
+    return {
+      bg: "#FCE9EE",
+      border: "#E8BAC4",
+      text: "#531B21",
+      isDark: false,
+      logoSrc: "/a-chapter-logo.png",
+      backgroundImage:
+        "linear-gradient(90deg, rgba(235, 165, 182, 0.28) 50%, transparent 50%), linear-gradient(rgba(235, 165, 182, 0.28) 50%, transparent 50%)",
+    };
+  }
+  if (config.pattern === "gingham-sky") {
+    return {
+      bg: "#E8F0FC",
+      border: "#AEC3E8",
+      text: "#23324D",
+      isDark: false,
+      logoSrc: "/a-chapter-logo.png",
+      backgroundImage:
+        "linear-gradient(90deg, rgba(154, 184, 232, 0.3) 50%, transparent 50%), linear-gradient(rgba(154, 184, 232, 0.3) 50%, transparent 50%)",
+    };
+  }
+  if (config.pattern === "polka-cream") {
+    return {
+      bg: "#FAF6EE",
+      border: "#E1D5C1",
+      text: "#4E1B21",
+      isDark: false,
+      logoSrc: "/a-chapter-logo.png",
+      backgroundImage: "radial-gradient(rgba(162, 102, 114, 0.22) 2px, transparent 2px)",
+    };
+  }
+
+  const baseHex = config.customColor && HEX_COLOR_RE.test(config.customColor) ? config.customColor : theme.bg;
+  const isLight = isLightHexColor(baseHex);
+  const border =
+    config.customColor && HEX_COLOR_RE.test(config.customColor)
+      ? isLight
+        ? "rgba(58, 22, 27, 0.22)"
+        : "rgba(255, 255, 255, 0.22)"
+      : theme.border;
+  const text =
+    config.customColor && HEX_COLOR_RE.test(config.customColor)
+      ? isLight
+        ? "#481820"
+        : "#FAF5EE"
+      : theme.text;
+
+  return {
+    bg: baseHex,
+    border,
+    text,
+    isDark: !isLight,
+    logoSrc: isLight ? "/a-chapter-logo.png" : "/a-chapter-logo-light.png",
+  };
+}
+
 /* ── Letter styling ── */
 
 export type LetterFontId = "parisienne" | "cinzel" | "cormorant" | "sans";

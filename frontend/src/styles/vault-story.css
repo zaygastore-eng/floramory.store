@@ -1206,6 +1206,273 @@
   font-weight: 700;
 }
 
+/* ── SHARED PHOTOBOOTH STRIP COMPONENT ── */
+.pb-strip-card {
+  position: relative;
+  width: min(100%, 340px);
+  padding: 0.9rem 0.95rem 0.85rem;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.16);
+  overflow: hidden;
+  transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease, transform 200ms ease;
+  will-change: transform;
+}
+
+.pb-strip-card[data-layout="strip-1x4"],
+.pb-strip-card[data-layout="strip-1x3"],
+.pb-strip-card[data-layout="strip-1x2"] {
+  width: min(100%, 268px);
+}
+
+.pb-strip-card.is-compact {
+  width: min(100%, 248px);
+  padding: 0.72rem 0.75rem;
+}
+
+.pb-strip-card.is-compact[data-layout="strip-1x4"],
+.pb-strip-card.is-compact[data-layout="strip-1x3"],
+.pb-strip-card.is-compact[data-layout="strip-1x2"] {
+  width: min(100%, 212px);
+}
+
+.pb-strip-card[data-pattern="film-analog"] {
+  padding-left: 1.55rem;
+  padding-right: 1.55rem;
+}
+
+.pb-strip-card.is-compact[data-pattern="film-analog"] {
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+.pb-film-sprockets {
+  position: absolute;
+  top: 0.8rem;
+  bottom: 0.8rem;
+  width: 9px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    #F5EEE4 0 11px,
+    transparent 11px 22px
+  );
+  border-radius: 2px;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.pb-film-sprockets.is-left { left: 7px; }
+.pb-film-sprockets.is-right { right: 7px; }
+
+.pb-lace-inner {
+  position: absolute;
+  inset: 7px;
+  border-radius: 8px;
+  border: 2px dashed rgba(140, 90, 96, 0.35);
+  pointer-events: none;
+}
+
+.pb-stickers-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.pb-sticker {
+  position: absolute;
+  font-size: 1.15rem;
+  line-height: 1;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.14));
+}
+
+.pb-strip-card.is-compact .pb-sticker {
+  font-size: 0.92rem;
+}
+
+.pb-sticker.s-tl { top: 8px; left: 10px; transform: rotate(-12deg); }
+.pb-sticker.s-tr { top: 10px; right: 10px; transform: rotate(12deg); }
+.pb-sticker.s-bl { bottom: 8px; left: 10px; transform: rotate(10deg); }
+.pb-sticker.s-br { bottom: 8px; right: 10px; transform: rotate(-10deg); }
+
+.pb-strip-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  margin-bottom: 0.58rem;
+}
+
+.pb-strip-logo {
+  display: block;
+  height: 24px;
+  width: auto;
+  max-width: 140px;
+  object-fit: contain;
+}
+
+.pb-strip-card.is-compact .pb-strip-logo {
+  height: 20px;
+  max-width: 112px;
+}
+
+.pb-strip-logo-fallback {
+  font-family: "Cinzel", serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+
+.pb-strip-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 0.48rem;
+}
+
+.pb-strip-grid[data-layout="grid-2x2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pb-strip-grid[data-layout="grid-2x2"][data-count="1"] {
+  grid-template-columns: 1fr;
+}
+
+.pb-strip-grid[data-layout="strip-1x4"],
+.pb-strip-grid[data-layout="strip-1x3"],
+.pb-strip-grid[data-layout="strip-1x2"] {
+  grid-template-columns: 1fr;
+}
+
+.pb-strip-cell {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.pb-strip-grid[data-layout="strip-1x4"] .pb-strip-cell,
+.pb-strip-grid[data-layout="strip-1x3"] .pb-strip-cell,
+.pb-strip-grid[data-layout="strip-1x2"] .pb-strip-cell {
+  aspect-ratio: 4 / 3;
+}
+
+.pb-strip-cell.is-clickable {
+  cursor: pointer;
+}
+
+.vsx-section-photos .pb-strip-cell {
+  opacity: 0;
+  transform: translateY(14px) scale(0.95);
+}
+
+.vsx-section-photos.is-revealed .pb-strip-cell {
+  animation: vsxPhotoPop 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pb-strip-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 240ms ease, filter 200ms ease;
+}
+
+.pb-strip-cell.is-clickable:hover img {
+  transform: scale(1.04);
+}
+
+.pb-strip-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-family: "Cinzel", serif;
+  font-size: 0.72rem;
+  opacity: 0.4;
+}
+
+.pb-strip-num {
+  position: absolute;
+  right: 0.32rem;
+  bottom: 0.3rem;
+  padding: 0.08rem 0.34rem;
+  border-radius: 4px;
+  background: rgba(25, 10, 12, 0.65);
+  color: #FFFFFF;
+  font-size: 0.58rem;
+  font-weight: 700;
+}
+
+.pb-strip-foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.65rem;
+  min-height: 22px;
+  text-align: center;
+}
+
+.pb-strip-footer-text {
+  font-family: "Cormorant Garamond", var(--font-display), serif;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.pb-strip-card.is-compact .pb-strip-footer-text {
+  font-size: 0.72rem;
+}
+
+.vsx-photo-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.95rem;
+}
+
+.vsx-download-strip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.6rem 1.15rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--vsx-card-border);
+  background: var(--vsx-accent);
+  color: var(--vsx-accent-text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+
+.vsx-download-strip-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.vsx-download-strip-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.vsx-export-status {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--vsx-accent);
+}
+
 .vsx-photo-hint {
   margin: 0.85rem auto 0;
   text-align: center;
@@ -1557,7 +1824,8 @@
     animation: none !important;
   }
 
-  .vsx-strip-cell {
+  .vsx-strip-cell,
+  .vsx-section-photos .pb-strip-cell {
     opacity: 1;
     transform: none;
     animation: none !important;

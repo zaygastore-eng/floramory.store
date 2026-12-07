@@ -58,6 +58,7 @@ const PRODUCT_SELECT = [
   "foto_vault",
   "vault_photos",
   "vault_photobooth_theme",
+  "vault_photobooth_config",
   "vault_letter_style",
   "vault_moment",
   "vault_moment_label",
@@ -209,6 +210,10 @@ function vaultProduct(product: ProductRow): Record<string, unknown> {
     foto_vault: product.foto_vault,
     vault_photos: Array.isArray(product.vault_photos) ? product.vault_photos : [],
     vault_photobooth_theme: product.vault_photobooth_theme,
+    vault_photobooth_config:
+      product.vault_photobooth_config && typeof product.vault_photobooth_config === "object"
+        ? product.vault_photobooth_config
+        : {},
     vault_letter_style: product.vault_letter_style,
     audio_url: product.audio_url,
     audio_durasi: product.audio_durasi,

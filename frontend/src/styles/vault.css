@@ -4412,3 +4412,635 @@
     flex-wrap: wrap;
   }
 }
+
+/* ── MEMORY PHOTO BOOTH STUDIO & CAMERA MODAL ── */
+.vault-booth-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 1.1rem;
+}
+
+.vault-booth-cam-btn,
+.vault-booth-upload-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.6rem 1.05rem;
+  border-radius: 999px;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.vault-booth-cam-btn {
+  border: 1.5px solid #531B21;
+  background: #531B21;
+  color: #FAF3E8;
+  box-shadow: 0 6px 18px rgba(83, 27, 33, 0.22);
+}
+
+.vault-booth-cam-btn:hover {
+  transform: translateY(-1px);
+  background: #68222A;
+}
+
+.vault-booth-upload-btn {
+  border: 1.5px solid rgba(83, 27, 33, 0.28);
+  background: #FFFFFF;
+  color: #531B21;
+}
+
+.vault-booth-upload-btn:hover {
+  border-color: #531B21;
+  background: #FAF5EE;
+}
+
+.vault-slot-mini-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.35rem;
+}
+
+.vault-slot-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(83, 27, 33, 0.2);
+  background: #FFFFFF;
+  color: #531B21;
+  cursor: pointer;
+}
+
+.vault-slot-mini-btn:hover {
+  background: #F6ECE4;
+}
+
+.vault-slot-mini-actions .vault-photo-slot-remove {
+  width: auto;
+  margin-top: 0;
+  padding: 0.15rem 0.35rem;
+}
+
+.vault-studio-panel {
+  margin-top: 1.15rem;
+  border: 1px solid rgba(107, 31, 42, 0.14);
+  border-radius: 10px;
+  background: #FFFDF8;
+  overflow: hidden;
+}
+
+.vault-studio-tabs {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid rgba(107, 31, 42, 0.12);
+  background: #F9F3EA;
+}
+
+.vault-studio-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.vault-studio-tab {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  min-height: 44px;
+  padding: 0.55rem 0.8rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #705559;
+  font-family: var(--font-body);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.vault-studio-tab.is-active {
+  color: #531B21;
+  background: #FFFDF8;
+  border-bottom-color: #531B21;
+}
+
+.vault-studio-body {
+  padding: 0.95rem 1rem 1.05rem;
+}
+
+.vault-studio-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+}
+
+.vault-studio-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  border: 1.5px solid rgba(107, 31, 42, 0.16);
+  background: #FFFFFF;
+  color: #531B21;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vault-studio-card strong {
+  font-size: 0.8rem;
+}
+
+.vault-studio-card span {
+  font-size: 0.68rem;
+  color: #7D6468;
+}
+
+.vault-studio-card.is-active {
+  border-color: #531B21;
+  background: #FDF6F2;
+  box-shadow: 0 4px 14px rgba(83, 27, 33, 0.12);
+}
+
+.vault-studio-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+
+.vault-studio-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  min-height: 38px;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1.5px solid rgba(107, 31, 42, 0.16);
+  background: #FFFFFF;
+  color: #531B21;
+  font-family: var(--font-body);
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vault-studio-pill.is-active {
+  border-color: #531B21;
+  background: #531B21;
+  color: #FAF3E8;
+}
+
+.vault-custom-color-chip {
+  position: relative;
+  padding-left: 0.5rem;
+}
+
+.vault-color-picker-input {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1.5px solid rgba(0, 0, 0, 0.18);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* ── CAMERA MODAL ── */
+.pb-cam-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 650;
+  background: rgba(16, 10, 12, 0.92);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: clamp(0.6rem, 2.5vw, 1.5rem);
+  overflow-y: auto;
+}
+
+.pb-cam-fill-light {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition: background-color 220ms ease, opacity 180ms ease;
+}
+
+.pb-cam-shell {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 720px);
+  border-radius: 18px;
+  background: #1B1214;
+  color: #FAF3E8;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+  padding: clamp(0.85rem, 2.5vw, 1.25rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.pb-cam-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.pb-cam-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: "Cinzel", serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  color: #E8CBA0;
+}
+
+.pb-cam-timer-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pb-cam-pill {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.24rem 0.55rem;
+  background: transparent;
+  color: #FAF3E8;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pb-cam-pill.is-active {
+  background: #F4CBD4;
+  color: #46151C;
+}
+
+.pb-cam-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #FAF3E8;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.pb-cam-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+.pb-cam-viewfinder {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0D0809;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.pb-cam-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pb-cam-countdown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(15, 8, 10, 0.38);
+  pointer-events: none;
+}
+
+.pb-cam-countdown span {
+  font-family: "Cinzel", serif;
+  font-size: clamp(3.5rem, 12vw, 5.5rem);
+  font-weight: 700;
+  color: #FFFFFF;
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.65);
+}
+
+.pb-cam-flash {
+  position: absolute;
+  inset: 0;
+  background: #FFFFFF;
+  pointer-events: none;
+  animation: pbCamFlash 260ms ease-out forwards;
+}
+
+@keyframes pbCamFlash {
+  from { opacity: 0.92; }
+  to { opacity: 0; }
+}
+
+.pb-cam-slot-indicator {
+  position: absolute;
+  top: 0.65rem;
+  left: 0.65rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(18, 10, 12, 0.72);
+  color: #FAF3E8;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.pb-cam-error {
+  height: 100%;
+  min-height: 220px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  text-align: center;
+  color: #F4DFD8;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.pb-cam-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+.pb-cam-btn-light,
+.pb-cam-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pb-cam-btn-light {
+  border: 0;
+  background: #F4CBD4;
+  color: #46151C;
+}
+
+.pb-cam-btn-outline {
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: transparent;
+  color: #FAF3E8;
+}
+
+.pb-cam-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pb-cam-slot-thumb {
+  position: relative;
+  flex: 1;
+  min-height: 54px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.65);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.pb-cam-slot-thumb.is-selected {
+  border-style: solid;
+  border-color: #F4CBD4;
+  box-shadow: 0 0 0 2px rgba(244, 203, 212, 0.35);
+}
+
+.pb-cam-slot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pb-cam-slot-thumb em {
+  position: absolute;
+  bottom: 2px;
+  left: 3px;
+  right: 3px;
+  font-style: normal;
+  font-size: 0.55rem;
+  font-weight: 700;
+  background: rgba(15, 8, 10, 0.7);
+  color: #FFFFFF;
+  border-radius: 4px;
+  padding: 1px 0;
+}
+
+.pb-cam-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 0.1rem;
+}
+
+.pb-cam-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.pb-cam-filter-icon {
+  flex: 0 0 auto;
+  color: #E8CBA0;
+}
+
+.pb-cam-filter-chip {
+  flex: 0 0 auto;
+  padding: 0.32rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #FAF3E8;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pb-cam-filter-chip.is-active {
+  border-color: #F4CBD4;
+  background: #F4CBD4;
+  color: #46151C;
+}
+
+.pb-cam-light-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pb-cam-light-swatches {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.pb-cam-light-swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.1);
+  color: #FAF3E8;
+  font-size: 0.56rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.pb-cam-light-swatch.is-active {
+  border-color: #E8CBA0;
+  transform: scale(1.08);
+}
+
+.pb-cam-light-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: #FAF3E8;
+}
+
+.pb-cam-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.pb-cam-util-btns,
+.pb-cam-capture-btns {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.pb-cam-util-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: #FAF3E8;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pb-cam-util-btn.is-active {
+  border-color: #E8CBA0;
+  background: rgba(232, 203, 160, 0.18);
+  color: #E8CBA0;
+}
+
+.pb-cam-shutter-single,
+.pb-cam-shutter-auto,
+.pb-cam-cancel-btn,
+.pb-cam-done-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 42px;
+  padding: 0.5rem 0.95rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 0;
+}
+
+.pb-cam-shutter-single {
+  background: #FAF3E8;
+  color: #46151C;
+}
+
+.pb-cam-shutter-auto {
+  background: #F4A6B8;
+  color: #3D1018;
+}
+
+.pb-cam-cancel-btn {
+  background: #C84452;
+  color: #FFFFFF;
+}
+
+.pb-cam-done-btn {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: #FAF3E8;
+}
+
+@media (max-width: 640px) {
+  .pb-cam-stage {
+    grid-template-columns: 1fr;
+  }
+
+  .pb-cam-slots {
+    flex-direction: row;
+  }
+
+  .pb-cam-controls {
+    justify-content: center;
+  }
+
+  .vault-studio-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

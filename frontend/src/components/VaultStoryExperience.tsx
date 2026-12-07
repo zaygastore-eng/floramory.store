@@ -26,11 +26,17 @@ import {
   VolumeX,
 } from "lucide-react";
 import type { ResolvedVaultMedia } from "@/lib/media";
+import PhotoboothStrip from "@/components/PhotoboothStrip";
+import { exportPhotoboothStripPng } from "@/lib/photoboothExport";
 import {
+  getPhotoboothFilterCss,
   letterStyleToCss,
+  normalizePhotoboothConfig,
+  PHOTOBOOTH_LAYOUTS,
   type PhotoboothTheme,
   type VaultHookId,
   type VaultLetterStyle,
+  type VaultPhotoboothConfig,
 } from "@/lib/vaultDesign";
 
 const CelebrationHook = lazy(() => import("@/components/CelebrationHook"));
@@ -62,6 +68,7 @@ export interface VaultStoryExperienceProps {
   hasCustomLetter: boolean;
   photos: string[];
   photoboothTheme: PhotoboothTheme;
+  photoboothConfig?: VaultPhotoboothConfig;
   videoMedia: ResolvedVaultMedia;
   demoVideoPoster?: string;
   initialStage?: "opening" | "story";
@@ -104,6 +111,7 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
       hasCustomLetter,
       photos,
       photoboothTheme,
+      photoboothConfig,
       videoMedia,
       demoVideoPoster = "/landing/polaroid-3.webp",
       initialStage = "opening",
@@ -133,6 +141,8 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
     const [photosRevealed, setPhotosRevealed] = useState(false);
     const didAutoRevealRef = useRef(false);
     const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+    const [exportingStrip, setExportingStrip] = useState(false);
+    const [exportMessage, setExportMessage] = useState("");
 
     // Video hanya jalan saat diklik manual
     const [videoActivated, setVideoActivated] = useState(false);
@@ -423,11 +433,51 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
       }
     };
 
-    const effectiveStripBg =
-      photoboothTheme.id === "crimson" ? "#9E1B32" : photoboothTheme.bg;
-    const effectiveStripBorder =
-      photoboothTheme.id === "crimson" ? "#B82942" : photoboothTheme.border;
-    const collagePhotos = useMemo(() => photos.slice(0, 4), [photos]);
+    const effectiveTheme: PhotoboothTheme = useMemo(
+      () =>
+        photoboothTheme.id === "crimson"
+          ? { ...photoboothTheme, bg: "#9E1B32", border: "#B82942" }
+          : photoboothTheme,
+      [photoboothTheme]
+    );
+    const resolvedBoothConfig = useMemo(
+      () => normalizePhotoboothConfig(photoboothConfig),
+      [photoboothConfig]
+    );
+    const layoutSlotLimit = useMemo(
+      () =>
+        PHOTOBOOTH_LAYOUTS.find((item) => item.id === resolvedBoothConfig.layout)?.slots ?? 4,
+      [resolvedBoothConfig.layout]
+    );
+    const collagePhotos = useMemo(
+      () => photos.slice(0, layoutSlotLimit),
+      [photos, layoutSlotLimit]
+    );
+    const activeFilterCss = useMemo(
+      () => getPhotoboothFilterCss(resolvedBoothConfig.filter),
+      [resolvedBoothConfig.filter]
+    );
+
+    const handleDownloadStrip = async () => {
+      if (exportingStrip || collagePhotos.length === 0) return;
+      setExportingStrip(true);
+      setExportMessage("");
+      try {
+        await exportPhotoboothStripPng({
+          photos: collagePhotos,
+          theme: effectiveTheme,
+          config: resolvedBoothConfig,
+        });
+        setExportMessage("Strip foto berhasil disimpan!");
+        window.setTimeout(() => setExportMessage(""), 3000);
+      } catch (err) {
+        setExportMessage(
+          err instanceof Error ? err.message : "Gagal menyimpan strip photobooth."
+        );
+      } finally {
+        setExportingStrip(false);
+      }
+    };
 
     return (
       <div className={`vsx-root vsx-mode-${mode}`} data-vsx-skin={skin}>
@@ -687,48 +737,35 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
                   ✦
                 </span>
 
-                <div
-                  className="vsx-strip-card"
-                  style={{
-                    backgroundColor: effectiveStripBg,
-                    borderColor: effectiveStripBorder,
-                    color: photoboothTheme.text,
-                  }}
+                <PhotoboothStrip
+                  photos={collagePhotos}
+                  theme={effectiveTheme}
+                  config={resolvedBoothConfig}
+                  mode="display"
+                  enableTilt
+                  revealed={photosRevealed}
+                  compact={mode === "demo"}
+                  onPhotoClick={(idx) => setLightboxIdx(idx)}
+                />
+              </div>
+
+              <div className="vsx-photo-actions">
+                <button
+                  type="button"
+                  className="vsx-download-strip-btn"
+                  onClick={() => void handleDownloadStrip()}
+                  disabled={exportingStrip}
                 >
-                  <div className="vsx-strip-head">
-                    <span>A CHAPTER ATELIER</span>
-                    <span>
-                      {collagePhotos.length} CUT{collagePhotos.length > 1 ? "S" : ""}
-                    </span>
-                  </div>
-
-                  <div className="vsx-strip-grid" data-count={collagePhotos.length}>
-                    {collagePhotos.map((photo, index) => (
-                      <button
-                        key={`${photo}-${index}`}
-                        type="button"
-                        className="vsx-strip-cell"
-                        style={{ animationDelay: `${index * 140}ms` }}
-                        onClick={() => setLightboxIdx(index)}
-                        aria-label={`Lihat foto kenangan ${index + 1}`}
-                      >
-                        <img
-                          src={photo}
-                          alt={`Kenangan ${index + 1}`}
-                          loading={index === 0 ? "eager" : "lazy"}
-                        />
-                        <span className="vsx-strip-num" aria-hidden="true">
-                          0{index + 1}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="vsx-strip-foot">
-                    <span>ARCHIVAL PHOTOBOOTH</span>
-                    <span>KENANGAN ANDA</span>
-                  </div>
-                </div>
+                  <Download size={15} aria-hidden="true" />
+                  <span>
+                    {exportingStrip ? "Menyiapkan Strip PNG..." : "Simpan Strip Photobooth (PNG)"}
+                  </span>
+                </button>
+                {exportMessage && (
+                  <p className="vsx-export-status" role="status">
+                    {exportMessage}
+                  </p>
+                )}
               </div>
 
               <p className="vsx-photo-hint">
@@ -960,6 +997,7 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
               <img
                 src={collagePhotos[lightboxIdx]}
                 alt={`Foto kenangan ${lightboxIdx + 1}`}
+                style={activeFilterCss !== "none" ? { filter: activeFilterCss } : undefined}
               />
               <div className="vsx-lightbox-bar">
                 <span>

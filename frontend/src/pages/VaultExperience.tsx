@@ -13,6 +13,7 @@ import { applyProductMeta, applyNoIndexMeta } from "@/lib/seo";
 import {
   getPhotoboothTheme,
   normalizeLetterStyle,
+  normalizePhotoboothConfig,
   resolveVaultCelebration,
   vaultMomentTitle,
 } from "@/lib/vaultDesign";
@@ -75,6 +76,7 @@ export default function VaultExperience({
         foto_vault: previewData.foto_vault || "",
         vault_photos: previewData.vault_photos || [],
         vault_photobooth_theme: previewData.vault_photobooth_theme || "",
+        vault_photobooth_config: previewData.vault_photobooth_config || {},
         vault_letter_style: previewData.vault_letter_style || {},
         vault_moment: previewData.vault_moment || null,
         vault_moment_label: previewData.vault_moment_label || "",
@@ -302,6 +304,7 @@ export default function VaultExperience({
       : "Babak Kenangan Abadi";
 
   const stripTheme = getPhotoboothTheme(product.vault_photobooth_theme);
+  const stripConfig = normalizePhotoboothConfig(product.vault_photobooth_config);
   const letterStyle = normalizeLetterStyle(product.vault_letter_style);
 
   const audioSrcResolved =
@@ -427,6 +430,7 @@ export default function VaultExperience({
         hasCustomLetter={hasCustomLetter}
         photos={photos}
         photoboothTheme={stripTheme}
+        photoboothConfig={stripConfig}
         videoMedia={videoMedia}
         initialStage="opening"
       />

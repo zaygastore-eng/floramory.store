@@ -49,6 +49,7 @@ export interface Product extends CatalogProduct {
   gallery_photos?: string[];
   vault_photos?: string[];
   vault_photobooth_theme?: string;
+  vault_photobooth_config?: Record<string, unknown>;
   vault_letter_style?: Record<string, unknown>;
   /** NULL = vault arsip lama; nilai lain = celebration mode. */
   vault_moment?: string | null;
@@ -91,6 +92,7 @@ export interface PreOrder {
   foto_vault?: string;
   vault_photos?: string[];
   vault_photobooth_theme?: string;
+  vault_photobooth_config?: Record<string, unknown>;
   vault_letter_style?: Record<string, unknown>;
   vault_moment?: string | null;
   vault_moment_label?: string;
@@ -844,6 +846,7 @@ export async function saveVaultSetup(
     foto_vault: string;
     vault_photos?: string[];
     vault_photobooth_theme?: string;
+    vault_photobooth_config?: Record<string, unknown>;
     vault_letter_style?: Record<string, unknown>;
     vault_moment: string;
     vault_moment_label?: string;
@@ -1039,6 +1042,12 @@ function normalizeProduct(obj: Partial<Product>): Product {
     gallery_photos: toStringArray(obj.gallery_photos ?? record.gallery_photos),
     vault_photos: toStringArray(obj.vault_photos ?? record.vault_photos),
     vault_photobooth_theme: String(obj.vault_photobooth_theme || record.vault_photobooth_theme || "").trim(),
+    vault_photobooth_config:
+      obj.vault_photobooth_config && typeof obj.vault_photobooth_config === "object" && !Array.isArray(obj.vault_photobooth_config)
+        ? (obj.vault_photobooth_config as Record<string, unknown>)
+        : record.vault_photobooth_config && typeof record.vault_photobooth_config === "object" && !Array.isArray(record.vault_photobooth_config)
+          ? (record.vault_photobooth_config as Record<string, unknown>)
+          : {},
     vault_letter_style:
       obj.vault_letter_style && typeof obj.vault_letter_style === "object" && !Array.isArray(obj.vault_letter_style)
         ? (obj.vault_letter_style as Record<string, unknown>)
@@ -1128,6 +1137,10 @@ function normalizePreOrder(obj: Partial<PreOrder> & Record<string, unknown>): Pr
     foto_vault: String(obj.foto_vault || "").trim(),
     vault_photos: toStringArray(obj.vault_photos),
     vault_photobooth_theme: String(obj.vault_photobooth_theme || "").trim(),
+    vault_photobooth_config:
+      obj.vault_photobooth_config && typeof obj.vault_photobooth_config === "object" && !Array.isArray(obj.vault_photobooth_config)
+        ? (obj.vault_photobooth_config as Record<string, unknown>)
+        : {},
     vault_letter_style:
       obj.vault_letter_style && typeof obj.vault_letter_style === "object" && !Array.isArray(obj.vault_letter_style)
         ? (obj.vault_letter_style as Record<string, unknown>)
@@ -1233,7 +1246,7 @@ export async function fetchCatalogProducts(category?: CatalogCategory): Promise<
 // Kolom eksplisit (bukan select=*). created_at/updated_at terakhir
 // tidak diambil: tidak dipakai UI admin.
 const MANAGED_PRODUCTS_SELECT =
-  "id,nama_produk,tier,harga,bunga,deskripsi,bahan,ukuran,nama_pembeli,dari,pesan_personal,foto_produk,foto_qr,gallery_photos,audio_url,audio_durasi,video_url,foto_vault,vault_photos,vault_photobooth_theme,vault_letter_style,vault_moment,vault_moment_label,vault_skin,vault_hook_id,vault_pin_set,is_catalog,recipient_whatsapp,order_id,status,deleted_at";
+  "id,nama_produk,tier,harga,bunga,deskripsi,bahan,ukuran,nama_pembeli,dari,pesan_personal,foto_produk,foto_qr,gallery_photos,audio_url,audio_durasi,video_url,foto_vault,vault_photos,vault_photobooth_theme,vault_photobooth_config,vault_letter_style,vault_moment,vault_moment_label,vault_skin,vault_hook_id,vault_pin_set,is_catalog,recipient_whatsapp,order_id,status,deleted_at";
 
 function invalidateProductCaches() {
   cachedCatalog = null;
@@ -1578,7 +1591,7 @@ function isTierConstraintError(message: string): boolean {
 
 // Kolom eksplisit (bukan select=*). updated_at tidak dipakai UI.
 const PREORDER_SELECT =
-  "id,order_number,group_id,group_number,group_item_index,group_item_count,group_total_amount,group_dp_amount,total_amount,dp_amount,nuansa,inisial,customer_name,whatsapp,shipping_city,shipping_address,product_id,product_name,custom_request,recipient_name,sender_name,personal_message,recipient_whatsapp,foto_vault,vault_photos,vault_photobooth_theme,vault_letter_style,vault_moment,vault_moment_label,vault_skin,vault_hook_id,audio_url,audio_durasi,vault_audio_message,video_url,vault_submitted_at,vault_pin_set,vault_setup_token,vault_setup_expires_at,vault_locked_at,status,created_at";
+  "id,order_number,group_id,group_number,group_item_index,group_item_count,group_total_amount,group_dp_amount,total_amount,dp_amount,nuansa,inisial,customer_name,whatsapp,shipping_city,shipping_address,product_id,product_name,custom_request,recipient_name,sender_name,personal_message,recipient_whatsapp,foto_vault,vault_photos,vault_photobooth_theme,vault_photobooth_config,vault_letter_style,vault_moment,vault_moment_label,vault_skin,vault_hook_id,audio_url,audio_durasi,vault_audio_message,video_url,vault_submitted_at,vault_pin_set,vault_setup_token,vault_setup_expires_at,vault_locked_at,status,created_at";
 
 export interface PreOrderPage {
   orders: PreOrder[];

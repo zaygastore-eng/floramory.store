@@ -125,6 +125,7 @@ const ORDER_SELECT = [
   "foto_vault",
   "vault_photos",
   "vault_photobooth_theme",
+  "vault_photobooth_config",
   "vault_letter_style",
   "audio_url",
   "audio_durasi",
@@ -161,6 +162,35 @@ const PHOTOBOOTH_THEMES = new Set([
   "midnight",
   "sage",
 ]);
+const PHOTOBOOTH_LAYOUTS = new Set(["strip-1x4", "grid-2x2", "strip-1x3", "strip-1x2"]);
+const PHOTOBOOTH_FILTERS = new Set([
+  "original",
+  "warm-film",
+  "soft-glow",
+  "rosy-pastel",
+  "vintage-sepia",
+  "noir-bw",
+]);
+const PHOTOBOOTH_PATTERNS = new Set([
+  "solid",
+  "lace-atelier",
+  "gingham-blush",
+  "gingham-sky",
+  "polka-cream",
+  "film-analog",
+  "gradient-rose",
+  "gradient-midnight",
+]);
+const PHOTOBOOTH_STICKER_PACKS = new Set([
+  "none",
+  "coquette-bows",
+  "starry-sparkle",
+  "botanical-flora",
+  "birthday-party",
+  "sweet-hearts",
+  "graduation-cap",
+]);
+const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 const LETTER_FONTS = new Set(["parisienne", "cinzel", "cormorant", "sans"]);
 const LETTER_SIZES = new Set(["sm", "md", "lg", "xl"]);
 const LETTER_ALIGNS = new Set(["left", "center", "right"]);
@@ -274,6 +304,27 @@ function cleanLetterStyle(value: unknown): Record<string, unknown> {
 function cleanPhotoboothTheme(value: unknown): string {
   const theme = String(value || "").trim().toLowerCase();
   return PHOTOBOOTH_THEMES.has(theme) ? theme : "cream";
+}
+
+function cleanPhotoboothConfig(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const raw = value as Record<string, unknown>;
+  const layout = String(raw.layout || "").trim().toLowerCase();
+  const filter = String(raw.filter || "").trim().toLowerCase();
+  const pattern = String(raw.pattern || "").trim().toLowerCase();
+  const stickerPack = String(raw.stickerPack || "").trim().toLowerCase();
+  const footerText = cleanText(raw.footerText, 48);
+  const customColorRaw = String(raw.customColor || "").trim();
+  const customColor = HEX_COLOR_REGEX.test(customColorRaw) ? customColorRaw.toUpperCase() : "";
+
+  return {
+    layout: PHOTOBOOTH_LAYOUTS.has(layout) ? layout : "grid-2x2",
+    filter: PHOTOBOOTH_FILTERS.has(filter) ? filter : "original",
+    pattern: PHOTOBOOTH_PATTERNS.has(pattern) ? pattern : "solid",
+    stickerPack: PHOTOBOOTH_STICKER_PACKS.has(stickerPack) ? stickerPack : "none",
+    footerText,
+    ...(customColor ? { customColor } : {}),
+  };
 }
 
 /** Kosong berarti momen tidak dikirim/tidak dikenal. */
@@ -673,6 +724,7 @@ async function handleSave(
   let photos = cleanPhotoList(body.vault_photos, orderId);
   if (photos.length === 0 && fotoVault) photos = [fotoVault];
   const photoboothTheme = cleanPhotoboothTheme(body.vault_photobooth_theme);
+  const photoboothConfig = cleanPhotoboothConfig(body.vault_photobooth_config);
   const letterStyle = cleanLetterStyle(body.vault_letter_style);
 
   // Celebration mode: momen wajib eksplisit. Label yang kosong pada
@@ -740,6 +792,7 @@ async function handleSave(
     p_moment_label: momentLabel,
     p_skin: skin,
     p_hook_id: hookId,
+    p_photobooth_config: photoboothConfig,
   });
 
   if (rpcError) {

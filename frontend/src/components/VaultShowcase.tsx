@@ -17,7 +17,16 @@ import VaultStoryExperience, {
 import { homeContent } from "@/content/homeContent";
 import {
   DEFAULT_LETTER_STYLE,
+  DEFAULT_PHOTOBOOTH_CONFIG,
+  PHOTOBOOTH_FILTERS,
+  PHOTOBOOTH_LAYOUTS,
+  PHOTOBOOTH_PATTERNS,
+  PHOTOBOOTH_STICKER_PACKS,
   PHOTOBOOTH_THEMES,
+  type PhotoboothFilterId,
+  type PhotoboothFramePatternId,
+  type PhotoboothLayoutId,
+  type PhotoboothStickerPackId,
   type PhotoboothThemeId,
 } from "@/lib/vaultDesign";
 
@@ -59,6 +68,10 @@ const THEME_OVERRIDES: Partial<Record<PhotoboothThemeId, { bg: string; border: s
 
 export default function VaultShowcase() {
   const [selectedThemeId, setSelectedThemeId] = useState<PhotoboothThemeId>("periwinkle");
+  const [selectedLayout, setSelectedLayout] = useState<PhotoboothLayoutId>("strip-1x4");
+  const [selectedPattern, setSelectedPattern] = useState<PhotoboothFramePatternId>("solid");
+  const [selectedFilter, setSelectedFilter] = useState<PhotoboothFilterId>("original");
+  const [selectedStickerPack, setSelectedStickerPack] = useState<PhotoboothStickerPackId>("none");
   const [selectedSkin, setSelectedSkin] = useState<VaultStorySkin>("atelier");
   const [demoStage, setDemoStage] = useState<"opening" | "story">("opening");
   const [activeJump, setActiveJump] = useState<"opening" | VaultStorySectionId>("opening");
@@ -134,6 +147,54 @@ export default function VaultShowcase() {
                 </div>
               </div>
 
+              {/* Pilihan Layout Strip Photobooth */}
+              <div className="vs-control-block">
+                <span className="vs-control-label">Layout Strip Photobooth</span>
+                <div className="vs-jump-row" role="radiogroup" aria-label="Pilih layout strip demo">
+                  {PHOTOBOOTH_LAYOUTS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedLayout === opt.id}
+                      className={`vs-jump-btn${selectedLayout === opt.id ? " is-active" : ""}`}
+                      onClick={() => {
+                        setSelectedLayout(opt.id);
+                        if (demoStage === "opening") {
+                          handleJump("photos");
+                        }
+                      }}
+                    >
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Pilihan Motif Frame */}
+              <div className="vs-control-block">
+                <span className="vs-control-label">Motif Frame Photobooth</span>
+                <div className="vs-jump-row" role="radiogroup" aria-label="Pilih motif frame demo">
+                  {PHOTOBOOTH_PATTERNS.map((pattern) => (
+                    <button
+                      key={pattern.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedPattern === pattern.id}
+                      className={`vs-jump-btn${selectedPattern === pattern.id ? " is-active" : ""}`}
+                      onClick={() => {
+                        setSelectedPattern(pattern.id);
+                        if (demoStage === "opening") {
+                          handleJump("photos");
+                        }
+                      }}
+                    >
+                      <span>{pattern.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Pilihan 7 Warna Bingkai Photobooth */}
               <div className="vs-control-block">
                 <span className="vs-control-label">
@@ -141,7 +202,9 @@ export default function VaultShowcase() {
                 </span>
                 <div className="vs-swatches" role="radiogroup" aria-label="Pilihan warna bingkai">
                   {PHOTOBOOTH_THEMES.map((theme) => {
-                    const isSelected = selectedThemeId === theme.id;
+                    const isSelected =
+                      selectedThemeId === theme.id &&
+                      (selectedPattern === "solid" || selectedPattern === "lace-atelier");
                     const swatchBg = THEME_OVERRIDES[theme.id]?.bg || theme.bg;
                     return (
                       <button
@@ -159,6 +222,9 @@ export default function VaultShowcase() {
                         }}
                         onClick={() => {
                           setSelectedThemeId(theme.id);
+                          setSelectedPattern((prev) =>
+                            prev === "lace-atelier" ? "lace-atelier" : "solid"
+                          );
                           if (demoStage === "opening") {
                             handleJump("photos");
                           }
@@ -168,6 +234,55 @@ export default function VaultShowcase() {
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Pilihan Filter & Stiker */}
+              <div className="vs-control-block">
+                <span className="vs-control-label">Filter Foto &amp; Paket Stiker</span>
+                <div className="vs-jump-row" role="radiogroup" aria-label="Pilih filter foto demo">
+                  {PHOTOBOOTH_FILTERS.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedFilter === f.id}
+                      className={`vs-jump-btn${selectedFilter === f.id ? " is-active" : ""}`}
+                      onClick={() => {
+                        setSelectedFilter(f.id);
+                        if (demoStage === "opening") {
+                          handleJump("photos");
+                        }
+                      }}
+                    >
+                      <span>{f.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <div
+                  className="vs-jump-row"
+                  role="radiogroup"
+                  aria-label="Pilih stiker demo"
+                  style={{ marginTop: "0.45rem" }}
+                >
+                  {PHOTOBOOTH_STICKER_PACKS.map((pack) => (
+                    <button
+                      key={pack.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedStickerPack === pack.id}
+                      className={`vs-jump-btn${selectedStickerPack === pack.id ? " is-active" : ""}`}
+                      onClick={() => {
+                        setSelectedStickerPack(pack.id);
+                        if (demoStage === "opening") {
+                          handleJump("photos");
+                        }
+                      }}
+                    >
+                      <span aria-hidden="true">{pack.previewGlyph}</span>
+                      <span>{pack.label}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -246,6 +361,14 @@ export default function VaultShowcase() {
                     hasCustomLetter={false}
                     photos={DEMO_PHOTOS}
                     photoboothTheme={activeTheme}
+                    photoboothConfig={{
+                      ...DEFAULT_PHOTOBOOTH_CONFIG,
+                      layout: selectedLayout,
+                      pattern: selectedPattern,
+                      filter: selectedFilter,
+                      stickerPack: selectedStickerPack,
+                      footerText: "Nadia & Raka · Surabaya 2026",
+                    }}
                     videoMedia={{
                       type: "direct_video",
                       embedUrl: null,

@@ -1,20 +1,31 @@
 import { lazy, Suspense, useEffect, useState, useRef, type DragEvent, type ChangeEvent, type FormEvent } from "react";
 import {
+  ArrowLeft,
+  ArrowRight,
   Cake,
+  Camera,
   Check,
   Copy,
   Flower,
   Flower2,
   Gift,
   GraduationCap,
+  ImagePlus,
+  LayoutGrid,
   Mail,
+  Palette,
   PartyPopper,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
+  Sticker,
+  Type,
   Wine,
   type LucideIcon,
 } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
+import PhotoboothCameraModal from "@/components/PhotoboothCameraModal";
+import PhotoboothStrip from "@/components/PhotoboothStrip";
 import VaultExperience from "@/pages/VaultExperience";
 import { fetchVaultSetup, saveVaultSetup, uploadVaultMedia, type PreOrder } from "@/lib/api";
 import { classifyMedia, parseSpotifyEmbedUrl, parseYouTubeEmbedUrl, parseGoogleDriveEmbedUrl } from "@/lib/media";
@@ -23,6 +34,7 @@ import { applyNoIndexMeta } from "@/lib/seo";
 import { pageUrl } from "@/lib/site";
 import {
   DEFAULT_LETTER_STYLE,
+  DEFAULT_PHOTOBOOTH_CONFIG,
   DEFAULT_PHOTOBOOTH_THEME,
   DEFAULT_VAULT_HOOK,
   DEFAULT_VAULT_MOMENT,
@@ -31,16 +43,23 @@ import {
   LETTER_INK_TONES,
   LETTER_SIZE_OPTIONS,
   MAX_VAULT_PHOTOS,
+  PHOTOBOOTH_EXTRA_COLORS,
+  PHOTOBOOTH_FILTERS,
+  PHOTOBOOTH_LAYOUTS,
+  PHOTOBOOTH_PATTERNS,
+  PHOTOBOOTH_STICKER_PACKS,
   PHOTOBOOTH_THEMES,
   VAULT_HOOKS,
   VAULT_MOMENTS,
   VAULT_SKINS,
   dpStatusLabel,
+  getPhotoboothFilterCss,
   getPhotoboothTheme,
   getVaultMoment,
   getVaultSkin,
   letterStyleToCss,
   normalizeLetterStyle,
+  normalizePhotoboothConfig,
   normalizePhotoboothTheme,
   normalizeVaultHook,
   normalizeVaultMoment,
@@ -52,6 +71,7 @@ import {
   type VaultHookId,
   type VaultLetterStyle,
   type VaultMomentId,
+  type VaultPhotoboothConfig,
   type VaultSkinId,
 } from "@/lib/vaultDesign";
 
@@ -102,6 +122,10 @@ export default function VaultSetup() {
   const [audioMessage, setAudioMessage] = useState("");
   const [photoSlots, setPhotoSlots] = useState<PhotoSlot[]>(emptyPhotoSlots);
   const [photoboothTheme, setPhotoboothTheme] = useState<PhotoboothThemeId>(DEFAULT_PHOTOBOOTH_THEME);
+  const [photoboothConfig, setPhotoboothConfig] = useState<VaultPhotoboothConfig>(DEFAULT_PHOTOBOOTH_CONFIG);
+  const [studioTab, setStudioTab] = useState<"layout" | "filter" | "frame" | "stickers" | "footer">("layout");
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
+  const [cameraInitialSlot, setCameraInitialSlot] = useState(1);
   const [letterStyle, setLetterStyle] = useState<VaultLetterStyle>(DEFAULT_LETTER_STYLE);
   const [audioUrl, setAudioUrl] = useState("");
   const [audioPreview, setAudioPreview] = useState("");
@@ -131,8 +155,8 @@ export default function VaultSetup() {
 
   // Upload & Save status
   const [uploadingAudio, setUploadingAudio] = useState(false);
-  const [uploadingPhotoSlot, setUploadingPhotoSlot] = useState<number | null>(null);
-  const [compressingSlot, setCompressingSlot] = useState<number | null>(null);
+  const [uploadingPhotoSlots, setUploadingPhotoSlots] = useState<Record<number, boolean>>({});
+  const [compressingSlots, setCompressingSlots] = useState<Record<number, boolean>>({});
   const [slotProgress, setSlotProgress] = useState<Record<number, SlotProgress>>({});
   const [photoCompression, setPhotoCompression] = useState<CompressedImageResult | null>(null);
   const [audioProgress, setAudioProgress] = useState<SlotProgress>({ percent: 0, loaded: 0, total: 0 });
@@ -147,9 +171,12 @@ export default function VaultSetup() {
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [photoDragSlot, setPhotoDragSlot] = useState<number | null>(null);
 
-  const photos = photoSlots.map(slot => slot.url).filter(Boolean);
+  const activeLayoutMeta =
+    PHOTOBOOTH_LAYOUTS.find(item => item.id === photoboothConfig.layout) || PHOTOBOOTH_LAYOUTS[1];
+  const photos = photoSlots.slice(0, activeLayoutMeta.slots).map(slot => slot.url).filter(Boolean);
   const primaryPhotoPreview = photoSlots[0]?.preview || photoSlots[0]?.url || "";
   const activeTheme = getPhotoboothTheme(photoboothTheme);
+  const activeFilterCss = getPhotoboothFilterCss(photoboothConfig.filter);
 
   const applyOrder = (result: Awaited<ReturnType<typeof fetchVaultSetup>>) => {
     if (!result.ok || !result.order) {
@@ -173,6 +200,7 @@ export default function VaultSetup() {
       })
     );
     setPhotoboothTheme(normalizePhotoboothTheme(result.order.vault_photobooth_theme));
+    setPhotoboothConfig(normalizePhotoboothConfig(result.order.vault_photobooth_config));
     setLetterStyle(normalizeLetterStyle(result.order.vault_letter_style));
     setVaultMoment(normalizeVaultMoment(result.order.vault_moment) ?? DEFAULT_VAULT_MOMENT);
     setMomentLabel(result.order.vault_moment_label || "");
@@ -359,11 +387,39 @@ export default function VaultSetup() {
     return "image/jpeg";
   };
 
-  const uploadFile = async (file: File, type: "photo" | "audio" | "video", slot = 1) => {
+  const resolveStoragePhotoSlot = (targetSlot: number, reserved?: Set<number>): number => {
+    const usedByOthers = new Set<number>(reserved);
+    photoSlots.forEach((item, idx) => {
+      if (idx === targetSlot - 1 || !item.url) return;
+      const match = item.url.match(/polaroid-(\d+)\./i);
+      if (match) usedByOthers.add(Number(match[1]));
+    });
+    if (!usedByOthers.has(targetSlot)) {
+      reserved?.add(targetSlot);
+      return targetSlot;
+    }
+    for (let candidate = 1; candidate <= MAX_VAULT_PHOTOS; candidate++) {
+      if (!usedByOthers.has(candidate)) {
+        reserved?.add(candidate);
+        return candidate;
+      }
+    }
+    reserved?.add(targetSlot);
+    return targetSlot;
+  };
+
+  const uploadFile = async (
+    file: File,
+    type: "photo" | "audio" | "video",
+    slot = 1,
+    reservedStorageSlots?: Set<number>
+  ) => {
     const isPhoto = type === "photo";
     const isAudio = type === "audio";
     const isVideo = type === "video";
-    const clearUploading = isPhoto ? () => setUploadingPhotoSlot(null) : () => undefined;
+    const clearUploading = isPhoto
+      ? () => setUploadingPhotoSlots(prev => ({ ...prev, [slot]: false }))
+      : () => undefined;
     const setPreview = isPhoto ? null : isAudio ? setAudioPreview : setVideoPreview;
     const setUrl = isPhoto ? null : isAudio ? setAudioUrl : setVideoUrl;
     const maxSize = isPhoto ? 10 * 1024 * 1024 : isAudio ? 25 * 1024 * 1024 : 50 * 1024 * 1024;
@@ -410,13 +466,13 @@ export default function VaultSetup() {
       }
     }
     if (isPhoto) {
-      setCompressingSlot(slot);
+      setCompressingSlots(prev => ({ ...prev, [slot]: true }));
       try {
         const compressed = await compressVaultPhoto(file);
         fileToUpload = compressed.file;
         if (compressed.didCompress) setPhotoCompression(compressed);
       } finally {
-        setCompressingSlot(null);
+        setCompressingSlots(prev => ({ ...prev, [slot]: false }));
       }
       if (fileToUpload.size > maxSize) {
         setUploadError("Foto masih terlalu besar setelah dioptimalkan. Gunakan foto dengan ukuran lebih kecil.");
@@ -433,7 +489,7 @@ export default function VaultSetup() {
       setPreview(localPreview);
     }
 
-    if (isPhoto) setUploadingPhotoSlot(slot);
+    if (isPhoto) setUploadingPhotoSlots(prev => ({ ...prev, [slot]: true }));
     else if (isAudio) setUploadingAudio(true);
     else setUploadingVideo(true);
     const progressSetter = isPhoto
@@ -443,6 +499,7 @@ export default function VaultSetup() {
         : setVideoProgress;
     progressSetter({ percent: 0, loaded: 0, total: fileToUpload.size });
 
+    const storageSlot = isPhoto ? resolveStoragePhotoSlot(slot, reservedStorageSlots) : 1;
     try {
       const url = await uploadVaultMedia(
         orderId,
@@ -455,7 +512,7 @@ export default function VaultSetup() {
             total: progress.totalBytes,
           });
         },
-        isPhoto ? slot : 1
+        storageSlot
       );
       // Cache-buster: path storage bersifat tetap (polaroid-1.webp, dst).
       // Tanpa parameter unik, browser/CDN akan menampilkan berkas lama saat pelanggan mengganti media.
@@ -498,6 +555,56 @@ export default function VaultSetup() {
     const file = event.target.files?.[0];
     if (file) void uploadFile(file, "photo", slot);
     event.target.value = "";
+  };
+
+  const handleBatchPhotoUpload = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (files.length === 0) return;
+
+    const maxSlots = activeLayoutMeta.slots;
+    const emptySlots: number[] = [];
+    for (let i = 1; i <= maxSlots; i++) {
+      if (!photoSlots[i - 1]?.url && !photoSlots[i - 1]?.preview) {
+        emptySlots.push(i);
+      }
+    }
+    const targetOrder =
+      emptySlots.length > 0
+        ? emptySlots
+        : Array.from({ length: maxSlots }, (_, idx) => idx + 1);
+
+    const reserved = new Set<number>();
+    files.slice(0, targetOrder.length).forEach((file, idx) => {
+      void uploadFile(file, "photo", targetOrder[idx], reserved);
+    });
+  };
+
+  const swapPhotoSlots = (slotA: number, slotB: number) => {
+    if (slotA < 1 || slotB < 1 || slotA > MAX_VAULT_PHOTOS || slotB > MAX_VAULT_PHOTOS) return;
+    setPhotoSlots(prev => {
+      const next = [...prev];
+      const temp = next[slotA - 1];
+      next[slotA - 1] = next[slotB - 1];
+      next[slotB - 1] = temp;
+      return next;
+    });
+  };
+
+  const openCameraAtSlot = (slot?: number) => {
+    const firstEmpty =
+      Array.from({ length: activeLayoutMeta.slots }, (_, idx) => idx + 1).find(
+        s => !photoSlots[s - 1]?.preview && !photoSlots[s - 1]?.url
+      ) || 1;
+    setCameraInitialSlot(slot ?? firstEmpty);
+    setCameraModalOpen(true);
+  };
+
+  const updatePhotoboothConfig = <K extends keyof VaultPhotoboothConfig>(
+    key: K,
+    value: VaultPhotoboothConfig[K]
+  ) => {
+    setPhotoboothConfig(prev => ({ ...prev, [key]: value }));
   };
 
   const handleDropPhoto = (slot: number) => (event: DragEvent<HTMLLabelElement>) => {
@@ -577,6 +684,7 @@ export default function VaultSetup() {
         foto_vault: photos[0] || "",
         vault_photos: photos,
         vault_photobooth_theme: photoboothTheme,
+        vault_photobooth_config: photoboothConfig as unknown as Record<string, unknown>,
         vault_letter_style: letterStyle as unknown as Record<string, unknown>,
         vault_moment: vaultMoment,
         vault_moment_label: vaultMoment === "custom" ? momentLabel.trim() : "",
@@ -653,8 +761,8 @@ export default function VaultSetup() {
     saving ||
     uploadingAudio ||
     uploadingVideo ||
-    uploadingPhotoSlot !== null ||
-    compressingSlot !== null;
+    Object.values(uploadingPhotoSlots).some(Boolean) ||
+    Object.values(compressingSlots).some(Boolean);
 
   const whatsappHelpUrl = `https://wa.me/6285235242425?text=${encodeURIComponent(
     `Halo A Chapter Concierge, saya ingin menanyakan status konfirmasi DP 50% manual untuk pesanan #${orderLabel}.`
@@ -954,23 +1062,47 @@ export default function VaultSetup() {
               <div className="vault-setup-columns">
                 {/* KOLOM KIRI: MEDIA (FOTO, SUARA, VIDEO) */}
                 <div className="vault-setup-col-media">
-                  {/* CARD 1: ARCHIVAL KEEPSAKE PHOTO */}
+                  {/* CARD 1: A CHAPTER MEMORY BOOTH */}
               <section className="vault-setup-card">
                 <div className="card-step-badge">STEP 01</div>
-                <h2 className="vault-setup-card-title">Archival Keepsake Photo</h2>
+                <h2 className="vault-setup-card-title">Memory Photo Booth</h2>
                 <p className="vault-setup-card-sub">
-                  Unggah hingga 4 foto kenangan, pilih gaya border favoritmu, dan lihat hasilnya persis seperti
-                  kolase foto yang akan dibuka penerima lewat chip QR code.
+                  Ambil foto langsung lewat kamera atau unggah dari galeri (hingga 4 foto), lalu racik layout,
+                  filter, motif border, stiker, dan catatan kaki personal untuk penerima.
                 </p>
+
+                <div className="vault-booth-action-bar">
+                  <button
+                    type="button"
+                    className="vault-booth-cam-btn"
+                    onClick={() => openCameraAtSlot()}
+                  >
+                    <Camera size={16} aria-hidden="true" />
+                    <span>Ambil Foto Kamera</span>
+                  </button>
+
+                  <label className="vault-booth-upload-btn" htmlFor="vault-photo-batch-input">
+                    <ImagePlus size={16} aria-hidden="true" />
+                    <span>Unggah Sekaligus (Galeri)</span>
+                    <input
+                      id="vault-photo-batch-input"
+                      type="file"
+                      multiple
+                      accept="image/*,.jpg,.jpeg,.png,.webp"
+                      onChange={handleBatchPhotoUpload}
+                      style={{ position: "absolute", width: 1, height: 1, opacity: 0 }}
+                    />
+                  </label>
+                </div>
 
                 <div className="vault-photobooth">
                   <div className="vault-photobooth-editor">
-                    <div className="vault-photobooth-slots">
-                      {Array.from({ length: MAX_VAULT_PHOTOS }, (_, index) => {
+                    <div className="vault-photobooth-slots" data-active-slots={activeLayoutMeta.slots}>
+                      {Array.from({ length: activeLayoutMeta.slots }, (_, index) => {
                         const slot = index + 1;
                         const current = photoSlots[index];
-                        const isUploading = uploadingPhotoSlot === slot;
-                        const isCompressing = compressingSlot === slot;
+                        const isUploading = Boolean(uploadingPhotoSlots[slot]);
+                        const isCompressing = Boolean(compressingSlots[slot]);
                         const progress = slotProgress[slot];
                         return (
                           <div className="vault-photo-slot-wrap" key={slot}>
@@ -993,7 +1125,12 @@ export default function VaultSetup() {
                               className={`vault-photo-slot${photoDragSlot === slot ? " is-dragging" : ""}${current.preview ? " has-photo" : ""}`}
                             >
                               {current.preview ? (
-                                <img src={current.preview} alt={`Foto photobooth ${slot}`} className="vault-photo-slot-img" />
+                                <img
+                                  src={current.preview}
+                                  alt={`Foto photobooth ${slot}`}
+                                  className="vault-photo-slot-img"
+                                  style={activeFilterCss !== "none" ? { filter: activeFilterCss } : undefined}
+                                />
                               ) : (
                                 <span className="vault-photo-slot-empty">
                                   <span className="vault-photo-slot-plus" aria-hidden="true">＋</span>
@@ -1018,16 +1155,50 @@ export default function VaultSetup() {
                                 style={{ position: "absolute", width: 1, height: 1, opacity: 0 }}
                               />
                             </label>
-                            {current.url && !isUploading && (
+
+                            <div className="vault-slot-mini-actions">
                               <button
                                 type="button"
-                                className="vault-photo-slot-remove"
-                                onClick={() => removePhotoSlot(slot)}
-                                aria-label={`Hapus foto cut ${slot}`}
+                                className="vault-slot-mini-btn"
+                                onClick={() => openCameraAtSlot(slot)}
+                                title={`Ambil Cut 0${slot} dari kamera`}
+                                aria-label={`Ambil Cut 0${slot} dari kamera`}
                               >
-                                Hapus
+                                <Camera size={12} />
                               </button>
-                            )}
+                              {current.preview && index > 0 && (
+                                <button
+                                  type="button"
+                                  className="vault-slot-mini-btn"
+                                  onClick={() => swapPhotoSlots(slot, slot - 1)}
+                                  title="Geser ke kiri"
+                                  aria-label={`Geser Cut 0${slot} ke kiri`}
+                                >
+                                  <ArrowLeft size={12} />
+                                </button>
+                              )}
+                              {current.preview && index < activeLayoutMeta.slots - 1 && (
+                                <button
+                                  type="button"
+                                  className="vault-slot-mini-btn"
+                                  onClick={() => swapPhotoSlots(slot, slot + 1)}
+                                  title="Geser ke kanan"
+                                  aria-label={`Geser Cut 0${slot} ke kanan`}
+                                >
+                                  <ArrowRight size={12} />
+                                </button>
+                              )}
+                              {current.url && !isUploading && (
+                                <button
+                                  type="button"
+                                  className="vault-photo-slot-remove"
+                                  onClick={() => removePhotoSlot(slot)}
+                                  aria-label={`Hapus foto cut ${slot}`}
+                                >
+                                  Hapus
+                                </button>
+                              )}
+                            </div>
                           </div>
                         );
                       })}
@@ -1042,75 +1213,290 @@ export default function VaultSetup() {
                       )}
                     </div>
 
-                    <div className="vault-theme-block">
-                      <span className="vault-toolbar-label">PILIH GAYA BORDER</span>
-                      <div className="vault-theme-chips" role="radiogroup" aria-label="Pilih gaya border photobooth">
-                        {PHOTOBOOTH_THEMES.map(theme => {
-                          const isSelected = photoboothTheme === theme.id;
-                          return (
-                            <button
-                              key={theme.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={isSelected}
-                              aria-label={`Tema ${theme.name}`}
-                              className={`vault-theme-chip${isSelected ? " is-active" : ""}`}
-                              onClick={() => setPhotoboothTheme(theme.id)}
-                            >
-                              <span
-                                className="vault-swatch-circle"
-                                style={{
-                                  backgroundColor: theme.bg,
-                                  borderColor: isSelected ? "var(--sage, #531B21)" : theme.border,
-                                  color: theme.text,
-                                }}
-                              >
-                                {isSelected && <span aria-hidden="true" className="swatch-check">✓</span>}
-                              </span>
-                              <span>{theme.name}</span>
-                            </button>
-                          );
-                        })}
+                    {/* Studio Tabs */}
+                    <div className="vault-studio-panel">
+                      <div className="vault-studio-tabs" role="tablist" aria-label="Kustomisasi Photobooth">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={studioTab === "layout"}
+                          className={`vault-studio-tab${studioTab === "layout" ? " is-active" : ""}`}
+                          onClick={() => setStudioTab("layout")}
+                        >
+                          <LayoutGrid size={14} />
+                          <span>Layout</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={studioTab === "filter"}
+                          className={`vault-studio-tab${studioTab === "filter" ? " is-active" : ""}`}
+                          onClick={() => setStudioTab("filter")}
+                        >
+                          <Sparkles size={14} />
+                          <span>Filter</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={studioTab === "frame"}
+                          className={`vault-studio-tab${studioTab === "frame" ? " is-active" : ""}`}
+                          onClick={() => setStudioTab("frame")}
+                        >
+                          <Palette size={14} />
+                          <span>Frame</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={studioTab === "stickers"}
+                          className={`vault-studio-tab${studioTab === "stickers" ? " is-active" : ""}`}
+                          onClick={() => setStudioTab("stickers")}
+                        >
+                          <Sticker size={14} />
+                          <span>Stiker</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={studioTab === "footer"}
+                          className={`vault-studio-tab${studioTab === "footer" ? " is-active" : ""}`}
+                          onClick={() => setStudioTab("footer")}
+                        >
+                          <Type size={14} />
+                          <span>Teks</span>
+                        </button>
                       </div>
+
+                      {studioTab === "layout" && (
+                        <div className="vault-studio-body">
+                          <span className="vault-toolbar-label">PILIH KISI / LAYOUT STRIP</span>
+                          <div className="vault-studio-grid-2" role="radiogroup" aria-label="Pilih layout strip">
+                            {PHOTOBOOTH_LAYOUTS.map(layout => {
+                              const isSelected = photoboothConfig.layout === layout.id;
+                              return (
+                                <button
+                                  key={layout.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={isSelected}
+                                  className={`vault-studio-card${isSelected ? " is-active" : ""}`}
+                                  onClick={() => updatePhotoboothConfig("layout", layout.id)}
+                                >
+                                  <strong>{layout.label}</strong>
+                                  <span>{layout.note}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {studioTab === "filter" && (
+                        <div className="vault-studio-body">
+                          <span className="vault-toolbar-label">FILTER FOTO (BERLAKU UNTUK KAMERA &amp; UPLOAD)</span>
+                          <div className="vault-studio-chips" role="radiogroup" aria-label="Pilih filter foto">
+                            {PHOTOBOOTH_FILTERS.map(filter => {
+                              const isSelected = photoboothConfig.filter === filter.id;
+                              return (
+                                <button
+                                  key={filter.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={isSelected}
+                                  className={`vault-theme-chip${isSelected ? " is-active" : ""}`}
+                                  onClick={() => updatePhotoboothConfig("filter", filter.id)}
+                                >
+                                  <span
+                                    className="vault-swatch-circle"
+                                    style={{
+                                      backgroundColor: filter.swatchTint === "transparent" ? "#F7F3EC" : filter.swatchTint,
+                                      borderColor: isSelected ? "#531B21" : "rgba(0,0,0,0.16)",
+                                    }}
+                                  >
+                                    {isSelected && <span aria-hidden="true" className="swatch-check">✓</span>}
+                                  </span>
+                                  <span>{filter.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {studioTab === "frame" && (
+                        <div className="vault-studio-body">
+                          <span className="vault-toolbar-label">GAYA &amp; MOTIF FRAME</span>
+                          <div className="vault-studio-chips" role="radiogroup" aria-label="Pilih motif frame">
+                            {PHOTOBOOTH_PATTERNS.map(pattern => {
+                              const isSelected = photoboothConfig.pattern === pattern.id;
+                              return (
+                                <button
+                                  key={pattern.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={isSelected}
+                                  className={`vault-studio-pill${isSelected ? " is-active" : ""}`}
+                                  onClick={() => updatePhotoboothConfig("pattern", pattern.id)}
+                                >
+                                  {pattern.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <span className="vault-toolbar-label" style={{ marginTop: "1rem", display: "block" }}>
+                            WARNA BORDER
+                          </span>
+                          <div className="vault-theme-chips" role="radiogroup" aria-label="Pilih warna border photobooth">
+                            {PHOTOBOOTH_THEMES.map(theme => {
+                              const isSelected =
+                                !photoboothConfig.customColor &&
+                                photoboothTheme === theme.id &&
+                                (photoboothConfig.pattern === "solid" || photoboothConfig.pattern === "lace-atelier");
+                              return (
+                                <button
+                                  key={theme.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={isSelected}
+                                  aria-label={`Tema ${theme.name}`}
+                                  className={`vault-theme-chip${isSelected ? " is-active" : ""}`}
+                                  onClick={() => {
+                                    setPhotoboothTheme(theme.id);
+                                    setPhotoboothConfig(prev => ({
+                                      ...prev,
+                                      customColor: undefined,
+                                      pattern: prev.pattern === "lace-atelier" ? "lace-atelier" : "solid",
+                                    }));
+                                  }}
+                                >
+                                  <span
+                                    className="vault-swatch-circle"
+                                    style={{
+                                      backgroundColor: theme.bg,
+                                      borderColor: isSelected ? "#531B21" : theme.border,
+                                      color: theme.text,
+                                    }}
+                                  >
+                                    {isSelected && <span aria-hidden="true" className="swatch-check">✓</span>}
+                                  </span>
+                                  <span>{theme.name}</span>
+                                </button>
+                              );
+                            })}
+
+                            {PHOTOBOOTH_EXTRA_COLORS.map(extra => {
+                              const isSelected = photoboothConfig.customColor === extra.color;
+                              return (
+                                <button
+                                  key={extra.color}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={isSelected}
+                                  aria-label={`Warna ${extra.name}`}
+                                  className={`vault-theme-chip${isSelected ? " is-active" : ""}`}
+                                  onClick={() => {
+                                    setPhotoboothConfig(prev => ({
+                                      ...prev,
+                                      customColor: extra.color,
+                                      pattern: prev.pattern === "lace-atelier" ? "lace-atelier" : "solid",
+                                    }));
+                                  }}
+                                >
+                                  <span
+                                    className="vault-swatch-circle"
+                                    style={{
+                                      backgroundColor: extra.color,
+                                      borderColor: isSelected ? "#531B21" : "rgba(0,0,0,0.18)",
+                                      color: extra.color === "#2D211E" ? "#FAF5EE" : "#531B21",
+                                    }}
+                                  >
+                                    {isSelected && <span aria-hidden="true" className="swatch-check">✓</span>}
+                                  </span>
+                                  <span>{extra.name}</span>
+                                </button>
+                              );
+                            })}
+
+                            <label className="vault-theme-chip vault-custom-color-chip" title="Pilih warna bebas">
+                              <input
+                                type="color"
+                                value={photoboothConfig.customColor || activeTheme.bg}
+                                onChange={e => {
+                                  const val = e.target.value.toUpperCase();
+                                  setPhotoboothConfig(prev => ({
+                                    ...prev,
+                                    customColor: val,
+                                    pattern: prev.pattern === "lace-atelier" ? "lace-atelier" : "solid",
+                                  }));
+                                }}
+                                aria-label="Pilih warna border kustom"
+                                className="vault-color-picker-input"
+                              />
+                              <span>Warna Bebas</span>
+                            </label>
+                          </div>
+                        </div>
+                      )}
+
+                      {studioTab === "stickers" && (
+                        <div className="vault-studio-body">
+                          <span className="vault-toolbar-label">PAKET STIKER TEPI (RAPI DI LAYAR HP)</span>
+                          <div className="vault-studio-chips" role="radiogroup" aria-label="Pilih paket stiker">
+                            {PHOTOBOOTH_STICKER_PACKS.map(pack => {
+                              const isSelected = photoboothConfig.stickerPack === pack.id;
+                              return (
+                                <button
+                                  key={pack.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={isSelected}
+                                  className={`vault-studio-pill${isSelected ? " is-active" : ""}`}
+                                  onClick={() => updatePhotoboothConfig("stickerPack", pack.id)}
+                                >
+                                  <span aria-hidden="true">{pack.previewGlyph}</span>
+                                  <span>{pack.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {studioTab === "footer" && (
+                        <div className="vault-studio-body">
+                          <label htmlFor="vault-strip-footer-input" className="vault-toolbar-label">
+                            TEKS FOOTER PERSONAL (DI BAWAH STRIP)
+                          </label>
+                          <input
+                            id="vault-strip-footer-input"
+                            type="text"
+                            maxLength={48}
+                            value={photoboothConfig.footerText}
+                            onChange={e => updatePhotoboothConfig("footerText", e.target.value.slice(0, 48))}
+                            placeholder="Contoh: Happy 23rd, Nadya · 12 Des 2026"
+                            className="form-input"
+                            style={{ marginTop: "0.45rem" }}
+                          />
+                          <div className="vault-photo-hint-row">
+                            <span className="drop-hint">Logo A Chapter tampil di border atas, teks Anda tampil di border bawah.</span>
+                            <span className="char-counter">{photoboothConfig.footerText.length} / 48</span>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
                   {/* Live strip preview */}
                   <div className="vault-strip-preview-wrap">
-                    <div
-                      className="vault-strip-preview"
-                      style={{
-                        backgroundColor: activeTheme.bg,
-                        color: activeTheme.text,
-                        borderColor: activeTheme.border,
-                      }}
-                    >
-                      <div className="vault-strip-preview-head">
-                        <span className="vault-strip-atelier">A CHAPTER ATELIER</span>
-                        <span className="vault-strip-edition">ARCHIVAL MEMORY · KEEPSAKE FRAME</span>
-                      </div>
-                      <div className="vault-strip-preview-grid">
-                        {Array.from({ length: MAX_VAULT_PHOTOS }, (_, index) => {
-                          const current = photoSlots[index];
-                          return (
-                            <div className="vault-strip-preview-frame" key={index}>
-                              {current.preview ? (
-                                <img src={current.preview} alt={`Pratinjau cut ${index + 1}`} className="vault-strip-preview-img" />
-                              ) : (
-                                <span className="vault-strip-preview-empty">0{index + 1}</span>
-                              )}
-                              <span className="vault-strip-frame-num" aria-hidden="true">0{index + 1}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <div className="vault-strip-preview-foot">
-                        <span className="vault-strip-date">SURABAYA ATELIER · 2026</span>
-                        <span className="vault-strip-monogram" aria-hidden="true">
-                          <img src="/a-chapter-logo.png" alt="" className="strip-logo-img" />
-                        </span>
-                      </div>
-                    </div>
+                    <PhotoboothStrip
+                      mode="preview"
+                      photos={photoSlots.map(slot => slot.preview || slot.url)}
+                      theme={activeTheme}
+                      config={photoboothConfig}
+                      compact
+                    />
                     <span className="vault-strip-caption">Live preview strip penerima</span>
                   </div>
                 </div>
@@ -1817,6 +2203,7 @@ export default function VaultSetup() {
                   foto_vault: primaryPhotoPreview,
                   vault_photos: photos,
                   vault_photobooth_theme: photoboothTheme,
+                  vault_photobooth_config: photoboothConfig as unknown as Record<string, unknown>,
                   vault_letter_style: letterStyle as unknown as Record<string, unknown>,
                   vault_moment: vaultMoment,
                   vault_moment_label: vaultMoment === "custom" ? momentLabel.trim() : "",
@@ -1916,6 +2303,18 @@ export default function VaultSetup() {
           </div>
         </div>
       )}
+      <PhotoboothCameraModal
+        open={cameraModalOpen}
+        onClose={() => setCameraModalOpen(false)}
+        slotPreviews={photoSlots.map(slot => slot.preview || slot.url)}
+        layoutSlots={activeLayoutMeta.slots}
+        initialSlot={cameraInitialSlot}
+        activeFilter={photoboothConfig.filter}
+        onChangeFilter={filter => updatePhotoboothConfig("filter", filter)}
+        onCaptureSlot={async (slot, file) => {
+          await uploadFile(file, "photo", slot);
+        }}
+      />
     </main>
   );
 }
