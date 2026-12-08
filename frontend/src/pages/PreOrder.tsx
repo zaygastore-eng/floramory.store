@@ -47,7 +47,7 @@ export default function PreOrder() {
   const [catalog, setCatalog] = useState<CatalogProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<ReservationDraftItem[]>(() => loadReservationDraft());
-  const [whatsappNumber, setWhatsappNumber] = useState("6285235242425");
+  const [whatsappNumber, setWhatsappNumber] = useState("6281380046150");
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<SuccessState | null>(null);
   const [buyer, setBuyer] = useState({
@@ -91,7 +91,7 @@ export default function PreOrder() {
       .finally(() => setLoading(false));
 
     fetchWhatsAppNumber()
-      .then(number => setWhatsappNumber(normalizeWhatsApp(number) || "6285235242425"))
+      .then(number => setWhatsappNumber(normalizeWhatsApp(number) || "6281380046150"))
       .catch(() => undefined);
   }, []);
 
@@ -215,7 +215,7 @@ export default function PreOrder() {
         shippingAddress: buyer.address,
         isVip: buyer.isVip,
       });
-      const waDigits = normalizeWhatsApp(whatsappNumber) || "6285235242425";
+      const waDigits = normalizeWhatsApp(whatsappNumber) || "6281380046150";
       const waUrl = `https://wa.me/${waDigits}?text=${encodeURIComponent(waMessage)}`;
 
       setSuccess({

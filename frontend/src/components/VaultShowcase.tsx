@@ -43,12 +43,22 @@ const DEMO_LETTER_TEXT =
 const DEMO_SKINS: ReadonlyArray<{
   id: VaultStorySkin;
   label: string;
+  mood: string;
   dot: string;
+  accent: string;
 }> = [
-  { id: "atelier", label: "Klasik Ivory", dot: "#F5EDE1" },
-  { id: "romance", label: "Romance Blush", dot: "#F6DDE1" },
-  { id: "crayon", label: "Crayon Party", dot: "#FFC670" },
-  { id: "noir", label: "Noir Atelier", dot: "#1E1514" },
+  { id: "atelier", label: "Klasik Ivory", mood: "Hangat, tenang & editorial", dot: "#F5EDE1", accent: "#6B1F2A" },
+  { id: "romance", label: "Romance Blush", mood: "Lembut bernuansa kelopak mawar", dot: "#F6DDE1", accent: "#9E3B52" },
+  { id: "crayon", label: "Crayon Party", mood: "Ceria & penuh warna perayaan", dot: "#FFC670", accent: "#D97724" },
+  { id: "noir", label: "Noir Atelier", mood: "Elegan gelap dengan aksen emas", dot: "#1E1514", accent: "#C5A880" },
+];
+
+type ConfigTabId = "suasana" | "bingkai" | "gaya";
+
+const CONFIG_TABS: ReadonlyArray<{ id: ConfigTabId; label: string }> = [
+  { id: "suasana", label: "Suasana" },
+  { id: "bingkai", label: "Bingkai" },
+  { id: "gaya", label: "Gaya Foto" },
 ];
 
 const JUMP_ITEMS: ReadonlyArray<{
@@ -73,6 +83,7 @@ export default function VaultShowcase() {
   const [selectedFilter, setSelectedFilter] = useState<PhotoboothFilterId>("original");
   const [selectedStickerPack, setSelectedStickerPack] = useState<PhotoboothStickerPackId>("none");
   const [selectedSkin, setSelectedSkin] = useState<VaultStorySkin>("atelier");
+  const [activeConfigTab, setActiveConfigTab] = useState<ConfigTabId>("suasana");
   const [demoStage, setDemoStage] = useState<"opening" | "story">("opening");
   const [activeJump, setActiveJump] = useState<"opening" | VaultStorySectionId>("opening");
 
@@ -87,6 +98,15 @@ export default function VaultShowcase() {
     bg: themeOverride?.bg || activeThemeBase.bg,
     border: themeOverride?.border || activeThemeBase.border,
   };
+  const activeSkinMeta = DEMO_SKINS.find((s) => s.id === selectedSkin) || DEMO_SKINS[0];
+  const activeLayoutMeta =
+    PHOTOBOOTH_LAYOUTS.find((l) => l.id === selectedLayout) || PHOTOBOOTH_LAYOUTS[0];
+  const activePatternMeta =
+    PHOTOBOOTH_PATTERNS.find((p) => p.id === selectedPattern) || PHOTOBOOTH_PATTERNS[0];
+  const activeFilterMeta =
+    PHOTOBOOTH_FILTERS.find((f) => f.id === selectedFilter) || PHOTOBOOTH_FILTERS[0];
+  const activeStickerMeta =
+    PHOTOBOOTH_STICKER_PACKS.find((s) => s.id === selectedStickerPack) || PHOTOBOOTH_STICKER_PACKS[0];
 
   const audioTab = homeContent.smartVault.mediaTabs.find((t) => t.kind === "voice-record");
   const videoTab = homeContent.smartVault.mediaTabs.find((t) => t.kind === "video");
@@ -110,186 +130,323 @@ export default function VaultShowcase() {
 
         <div className="vs-stage vs-concept-stage">
           <div className="vs-concept-grid">
-            {/* ── KIRI: KONTROL TEMA & PENJELASAN ALUR ── */}
+            {/* ── KIRI: ATELIER CONFIGURATOR 3 TAB ── */}
             <div className="vs-concept-info">
-              <span className="vs-panel-kicker">SIMULASI INTERAKTIF · ALUR ROMANTIS</span>
-              <h3 className="vs-panel-heading">Surat Terbuka, Foto Menyusul</h3>
-              <p className="vs-panel-desc">
-                Saat tombol pembuka diketuk, musik mengalun pelan di latar belakang dan amplop langsung terbuka
-                dengan ketikan surat bergerak. Begitu tulisan selesai, photobooth strip 4-cut otomatis hadir di layar,
-                diikuti video memoir yang diputar manual saat diklik.
-              </p>
-
-              {/* Pilihan Suasana Tema */}
-              <div className="vs-control-block">
-                <span className="vs-control-label">Suasana Tampilan Vault</span>
-                <div className="vs-skin-pills" role="radiogroup" aria-label="Suasana tampilan vault">
-                  {DEMO_SKINS.map((skin) => {
-                    const active = selectedSkin === skin.id;
-                    return (
-                      <button
-                        key={skin.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        className={`vs-skin-pill${active ? " is-active" : ""}`}
-                        onClick={() => setSelectedSkin(skin.id)}
-                      >
-                        <span
-                          className="vs-skin-pill-dot"
-                          style={{ backgroundColor: skin.dot }}
-                          aria-hidden="true"
-                        />
-                        <span>{skin.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="vs-concept-head">
+                <span className="vs-panel-kicker">SIMULASI INTERAKTIF · ALUR ROMANTIS</span>
+                <h3 className="vs-panel-heading">Surat Terbuka, Foto Menyusul</h3>
+                <p className="vs-panel-desc">
+                  Ketuk pembuka di layar ponsel untuk merasakan alur lengkap: musik latar mengalun,
+                  amplop surat terbuka perlahan, lalu photobooth kenangan hadir otomatis.
+                </p>
               </div>
 
-              {/* Pilihan Layout Strip Photobooth */}
-              <div className="vs-control-block">
-                <span className="vs-control-label">Layout Strip Photobooth</span>
-                <div className="vs-jump-row" role="radiogroup" aria-label="Pilih layout strip demo">
-                  {PHOTOBOOTH_LAYOUTS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selectedLayout === opt.id}
-                      className={`vs-jump-btn${selectedLayout === opt.id ? " is-active" : ""}`}
-                      onClick={() => {
-                        setSelectedLayout(opt.id);
-                        if (demoStage === "opening") {
-                          handleJump("photos");
-                        }
-                      }}
-                    >
-                      <span>{opt.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Pilihan Motif Frame */}
-              <div className="vs-control-block">
-                <span className="vs-control-label">Motif Frame Photobooth</span>
-                <div className="vs-jump-row" role="radiogroup" aria-label="Pilih motif frame demo">
-                  {PHOTOBOOTH_PATTERNS.map((pattern) => (
-                    <button
-                      key={pattern.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selectedPattern === pattern.id}
-                      className={`vs-jump-btn${selectedPattern === pattern.id ? " is-active" : ""}`}
-                      onClick={() => {
-                        setSelectedPattern(pattern.id);
-                        if (demoStage === "opening") {
-                          handleJump("photos");
-                        }
-                      }}
-                    >
-                      <span>{pattern.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Pilihan 7 Warna Bingkai Photobooth */}
-              <div className="vs-control-block">
-                <span className="vs-control-label">
-                  Warna Bingkai Photobooth: <strong>{activeTheme.name}</strong>
+              {/* Ringkasan Pilihan Aktif */}
+              <div className="vs-active-summary" aria-label="Ringkasan kustomisasi aktif">
+                <span className="vs-summary-dot" style={{ backgroundColor: activeSkinMeta.dot }} aria-hidden="true" />
+                <span className="vs-summary-text">
+                  {activeSkinMeta.label} · {activeLayoutMeta.label} ·{" "}
+                  {selectedPattern === "solid" || selectedPattern === "lace-atelier"
+                    ? activeTheme.name
+                    : activePatternMeta.label}
+                  {selectedFilter !== "original" ? ` · ${activeFilterMeta.label}` : ""}
+                  {selectedStickerPack !== "none" ? ` · ${activeStickerMeta.label}` : ""}
                 </span>
-                <div className="vs-swatches" role="radiogroup" aria-label="Pilihan warna bingkai">
-                  {PHOTOBOOTH_THEMES.map((theme) => {
-                    const isSelected =
-                      selectedThemeId === theme.id &&
-                      (selectedPattern === "solid" || selectedPattern === "lace-atelier");
-                    const swatchBg = THEME_OVERRIDES[theme.id]?.bg || theme.bg;
-                    return (
-                      <button
-                        key={theme.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={isSelected}
-                        aria-label={theme.name}
-                        title={theme.name}
-                        className={`vs-swatch-btn${isSelected ? " is-active" : ""}`}
-                        style={{
-                          backgroundColor: swatchBg,
-                          borderColor: theme.border,
-                          color: theme.text,
-                        }}
-                        onClick={() => {
-                          setSelectedThemeId(theme.id);
-                          setSelectedPattern((prev) =>
-                            prev === "lace-atelier" ? "lace-atelier" : "solid"
+              </div>
+
+              {/* 3-Tab Segmented Navigation */}
+              <div className="vs-config-tabs" role="tablist" aria-label="Kategori kustomisasi Memory Vault">
+                {CONFIG_TABS.map((tab) => {
+                  const isActive = activeConfigTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`vs-config-tab${isActive ? " is-active" : ""}`}
+                      onClick={() => setActiveConfigTab(tab.id)}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Panel Konten per Tab */}
+              <div className="vs-config-panel" role="tabpanel">
+                {activeConfigTab === "suasana" && (
+                  <div className="vs-control-block">
+                    <span className="vs-control-label">Suasana Tampilan Vault</span>
+                    <div className="vs-skin-grid" role="radiogroup" aria-label="Suasana tampilan vault">
+                      {DEMO_SKINS.map((skin) => {
+                        const active = selectedSkin === skin.id;
+                        return (
+                          <button
+                            key={skin.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            className={`vs-skin-card${active ? " is-active" : ""}`}
+                            onClick={() => setSelectedSkin(skin.id)}
+                          >
+                            <span
+                              className="vs-skin-card-swatch"
+                              style={{
+                                backgroundColor: skin.dot,
+                                boxShadow: `inset 0 0 0 2px ${skin.accent}33`,
+                              }}
+                              aria-hidden="true"
+                            >
+                              {active && (
+                                <Check
+                                  size={12}
+                                  strokeWidth={2.8}
+                                  color={skin.id === "noir" ? "#FAF3E8" : "#531B21"}
+                                />
+                              )}
+                            </span>
+                            <span className="vs-skin-card-copy">
+                              <strong>{skin.label}</strong>
+                              <small>{skin.mood}</small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {activeConfigTab === "bingkai" && (
+                  <div className="vs-config-stack">
+                    {/* Layout Strip */}
+                    <div className="vs-control-block">
+                      <span className="vs-control-label">Layout Strip Photobooth</span>
+                      <div className="vs-chip-row" role="radiogroup" aria-label="Pilih layout strip demo">
+                        {PHOTOBOOTH_LAYOUTS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={selectedLayout === opt.id}
+                            className={`vs-chip-btn${selectedLayout === opt.id ? " is-active" : ""}`}
+                            onClick={() => {
+                              setSelectedLayout(opt.id);
+                              if (demoStage === "opening") {
+                                handleJump("photos");
+                              }
+                            }}
+                          >
+                            <span>{opt.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* 7 Warna Bingkai */}
+                    <div className="vs-control-block">
+                      <span className="vs-control-label">
+                        Warna Bingkai · <strong>{activeTheme.name}</strong>
+                      </span>
+                      <div className="vs-swatches" role="radiogroup" aria-label="Pilihan warna bingkai">
+                        {PHOTOBOOTH_THEMES.map((theme) => {
+                          const isSelected =
+                            selectedThemeId === theme.id &&
+                            (selectedPattern === "solid" || selectedPattern === "lace-atelier");
+                          const swatchBg = THEME_OVERRIDES[theme.id]?.bg || theme.bg;
+                          return (
+                            <button
+                              key={theme.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={isSelected}
+                              aria-label={theme.name}
+                              title={theme.name}
+                              className={`vs-swatch-btn${isSelected ? " is-active" : ""}`}
+                              style={{
+                                backgroundColor: swatchBg,
+                                borderColor: theme.border,
+                                color: theme.text,
+                              }}
+                              onClick={() => {
+                                setSelectedThemeId(theme.id);
+                                setSelectedPattern((prev) =>
+                                  prev === "lace-atelier" ? "lace-atelier" : "solid"
+                                );
+                                if (demoStage === "opening") {
+                                  handleJump("photos");
+                                }
+                              }}
+                            >
+                              {isSelected && <Check size={15} strokeWidth={2.5} aria-hidden="true" />}
+                            </button>
                           );
-                          if (demoStage === "opening") {
-                            handleJump("photos");
-                          }
-                        }}
-                      >
-                        {isSelected && <Check size={16} strokeWidth={2.5} aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Motif Frame */}
+                    <div className="vs-control-block">
+                      <span className="vs-control-label">Motif Frame</span>
+                      <div className="vs-chip-row" role="radiogroup" aria-label="Pilih motif frame demo">
+                        {PHOTOBOOTH_PATTERNS.map((pattern) => (
+                          <button
+                            key={pattern.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={selectedPattern === pattern.id}
+                            className={`vs-chip-btn${selectedPattern === pattern.id ? " is-active" : ""}`}
+                            onClick={() => {
+                              setSelectedPattern(pattern.id);
+                              if (demoStage === "opening") {
+                                handleJump("photos");
+                              }
+                            }}
+                          >
+                            <span>{pattern.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeConfigTab === "gaya" && (
+                  <div className="vs-config-stack">
+                    {/* Filter Foto */}
+                    <div className="vs-control-block">
+                      <span className="vs-control-label">Filter Warna Foto</span>
+                      <div className="vs-chip-row" role="radiogroup" aria-label="Pilih filter foto demo">
+                        {PHOTOBOOTH_FILTERS.map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={selectedFilter === f.id}
+                            className={`vs-chip-btn${selectedFilter === f.id ? " is-active" : ""}`}
+                            onClick={() => {
+                              setSelectedFilter(f.id);
+                              if (demoStage === "opening") {
+                                handleJump("photos");
+                              }
+                            }}
+                          >
+                            <span>{f.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Paket Stiker (tipografi bersih tanpa emoji warna-warni) */}
+                    <div className="vs-control-block">
+                      <span className="vs-control-label">Aksen Stiker Bingkai</span>
+                      <div className="vs-chip-row" role="radiogroup" aria-label="Pilih stiker demo">
+                        {PHOTOBOOTH_STICKER_PACKS.map((pack) => (
+                          <button
+                            key={pack.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={selectedStickerPack === pack.id}
+                            className={`vs-chip-btn${selectedStickerPack === pack.id ? " is-active" : ""}`}
+                            onClick={() => {
+                              setSelectedStickerPack(pack.id);
+                              if (demoStage === "opening") {
+                                handleJump("photos");
+                              }
+                            }}
+                          >
+                            <span>{pack.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Pilihan Filter & Stiker */}
-              <div className="vs-control-block">
-                <span className="vs-control-label">Filter Foto &amp; Paket Stiker</span>
-                <div className="vs-jump-row" role="radiogroup" aria-label="Pilih filter foto demo">
-                  {PHOTOBOOTH_FILTERS.map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selectedFilter === f.id}
-                      className={`vs-jump-btn${selectedFilter === f.id ? " is-active" : ""}`}
-                      onClick={() => {
-                        setSelectedFilter(f.id);
-                        if (demoStage === "opening") {
-                          handleJump("photos");
-                        }
-                      }}
-                    >
-                      <span>{f.label}</span>
-                    </button>
-                  ))}
-                </div>
-                <div
-                  className="vs-jump-row"
-                  role="radiogroup"
-                  aria-label="Pilih stiker demo"
-                  style={{ marginTop: "0.45rem" }}
-                >
-                  {PHOTOBOOTH_STICKER_PACKS.map((pack) => (
-                    <button
-                      key={pack.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selectedStickerPack === pack.id}
-                      className={`vs-jump-btn${selectedStickerPack === pack.id ? " is-active" : ""}`}
-                      onClick={() => {
-                        setSelectedStickerPack(pack.id);
-                        if (demoStage === "opening") {
-                          handleJump("photos");
-                        }
-                      }}
-                    >
-                      <span aria-hidden="true">{pack.previewGlyph}</span>
-                      <span>{pack.label}</span>
-                    </button>
-                  ))}
-                </div>
+              {/* Ringkasan Fitur Minimalis */}
+              <div className="vs-perks-strip" aria-label="Sorotan pengalaman Memory Vault">
+                <span className="vs-perk-pill">
+                  <Disc3 size={13} aria-hidden="true" />
+                  <span>Musik latar kaset mini</span>
+                </span>
+                <span className="vs-perk-pill">
+                  <Mail size={13} aria-hidden="true" />
+                  <span>Amplop &amp; foto otomatis</span>
+                </span>
+                <span className="vs-perk-pill">
+                  <Film size={13} aria-hidden="true" />
+                  <span>Video putar manual</span>
+                </span>
               </div>
+            </div>
 
-              {/* Pintas Cepat Layar Ponsel */}
-              <div className="vs-control-block">
-                <span className="vs-control-label">Lompat Langsung ke Bagian Demo</span>
-                <div className="vs-jump-row">
+            {/* ── KANAN: PANGGUNG MOCKUP PONSEL + KONTROL PREVIEW ── */}
+            <div className="vs-phone-stage">
+              <div className="vs-phone-pedestal">
+                <div className="vs-phone-frame" aria-label="Simulasi layar ponsel penerima QR Vault">
+                  <div className="vs-phone-top-bezel">
+                    <span className="vs-phone-notch" aria-hidden="true" />
+                  </div>
+                  <div ref={phoneScrollRef} className="vs-phone-screen">
+                    <VaultStoryExperience
+                      ref={storyRef}
+                      mode="demo"
+                      recipient="Nadia"
+                      sender="Raka"
+                      eyebrow="SEBUAH HARI ISTIMEWA"
+                      title="Selamat ulang tahun, Nadia"
+                      subtitle="Disiapkan khusus bersama karya botani A Chapter."
+                      skin={selectedSkin}
+                      hookId={selectedSkin === "atelier" ? null : "cake"}
+                      audioMedia={{
+                        type: "direct_audio",
+                        embedUrl: null,
+                        isAudio: true,
+                        isVideo: false,
+                        url: audioTab?.audioSrc || "/see-you-again.mp3",
+                      }}
+                      audioSrcResolved={audioTab?.audioSrc || "/see-you-again.mp3"}
+                      audioDuration={131}
+                      audioQuote="Suara yang terekam hari ini akan menjadi pelukan hangat di tahun-tahun mendatang."
+                      letterBody={DEMO_LETTER_TEXT}
+                      letterStyle={{
+                        ...DEFAULT_LETTER_STYLE,
+                        font: "cormorant",
+                        size: "sm",
+                        align: "center",
+                      }}
+                      hasCustomLetter={false}
+                      photos={DEMO_PHOTOS}
+                      photoboothTheme={activeTheme}
+                      photoboothConfig={{
+                        ...DEFAULT_PHOTOBOOTH_CONFIG,
+                        layout: selectedLayout,
+                        pattern: selectedPattern,
+                        filter: selectedFilter,
+                        stickerPack: selectedStickerPack,
+                        footerText: "Nadia & Raka · Surabaya 2026",
+                      }}
+                      videoMedia={{
+                        type: "direct_video",
+                        embedUrl: null,
+                        isAudio: false,
+                        isVideo: true,
+                        url: "demo",
+                      }}
+                      demoVideoPoster={videoTab?.posterUrl || "/landing/polaroid-3.webp"}
+                      initialStage="opening"
+                      scrollContainerRef={phoneScrollRef}
+                      onStageChange={(next) => {
+                        setDemoStage(next);
+                        setActiveJump(next === "opening" ? "opening" : "letter");
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Segmented Bar Lompat Bagian Demo tepat di bawah HP */}
+                <div className="vs-preview-dock" role="group" aria-label="Lompat langsung ke bagian demo">
                   {JUMP_ITEMS.map((item) => {
                     const Icon = item.icon;
                     const isActive = activeJump === item.id;
@@ -297,98 +454,20 @@ export default function VaultShowcase() {
                       <button
                         key={item.id}
                         type="button"
-                        className={`vs-jump-btn${isActive ? " is-active" : ""}`}
+                        className={`vs-preview-dock-btn${isActive ? " is-active" : ""}`}
                         onClick={() => handleJump(item.id)}
                       >
-                        <Icon size={14} aria-hidden="true" />
+                        <Icon size={13} aria-hidden="true" />
                         <span>{item.label}</span>
                       </button>
                     );
                   })}
                 </div>
-              </div>
 
-              <div className="vs-perks">
-                <div className="vs-perk-row">
-                  <Disc3 size={16} aria-hidden="true" />
-                  <span>Musik hanya berupa suara latar dengan kapsul kaset mini di sudut atas</span>
-                </div>
-                <div className="vs-perk-row">
-                  <Mail size={16} aria-hidden="true" />
-                  <span>Amplop terbuka, surat mengetik, lalu foto otomatis muncul &amp; bergulir lembut</span>
-                </div>
-                <div className="vs-perk-row">
-                  <Film size={16} aria-hidden="true" />
-                  <span>Video kenangan tidak auto-play, diputar manual saat diklik</span>
-                </div>
+                <p className="vs-phone-caption">
+                  Ketuk &ldquo;Buka Surat Kenangan&rdquo; di layar untuk melihat alur otomatis
+                </p>
               </div>
-            </div>
-
-            {/* ── KANAN: MOCKUP LAYAR PONSEL INTERAKTIF KONSEP B ── */}
-            <div className="vs-phone-stage">
-              <div className="vs-phone-frame" aria-label="Simulasi layar ponsel penerima QR Vault">
-                <div className="vs-phone-top-bezel">
-                  <span className="vs-phone-notch" aria-hidden="true" />
-                </div>
-                <div ref={phoneScrollRef} className="vs-phone-screen">
-                  <VaultStoryExperience
-                    ref={storyRef}
-                    mode="demo"
-                    recipient="Nadia"
-                    sender="Raka"
-                    eyebrow="SEBUAH HARI ISTIMEWA"
-                    title="Selamat ulang tahun, Nadia"
-                    subtitle="Disiapkan khusus bersama karya botani A Chapter."
-                    skin={selectedSkin}
-                    hookId={selectedSkin === "atelier" ? null : "cake"}
-                    audioMedia={{
-                      type: "direct_audio",
-                      embedUrl: null,
-                      isAudio: true,
-                      isVideo: false,
-                      url: audioTab?.audioSrc || "/see-you-again.mp3",
-                    }}
-                    audioSrcResolved={audioTab?.audioSrc || "/see-you-again.mp3"}
-                    audioDuration={131}
-                    audioQuote="Suara yang terekam hari ini akan menjadi pelukan hangat di tahun-tahun mendatang."
-                    letterBody={DEMO_LETTER_TEXT}
-                    letterStyle={{
-                      ...DEFAULT_LETTER_STYLE,
-                      font: "cormorant",
-                      size: "sm",
-                      align: "center",
-                    }}
-                    hasCustomLetter={false}
-                    photos={DEMO_PHOTOS}
-                    photoboothTheme={activeTheme}
-                    photoboothConfig={{
-                      ...DEFAULT_PHOTOBOOTH_CONFIG,
-                      layout: selectedLayout,
-                      pattern: selectedPattern,
-                      filter: selectedFilter,
-                      stickerPack: selectedStickerPack,
-                      footerText: "Nadia & Raka · Surabaya 2026",
-                    }}
-                    videoMedia={{
-                      type: "direct_video",
-                      embedUrl: null,
-                      isAudio: false,
-                      isVideo: true,
-                      url: "demo",
-                    }}
-                    demoVideoPoster={videoTab?.posterUrl || "/landing/polaroid-3.webp"}
-                    initialStage="opening"
-                    scrollContainerRef={phoneScrollRef}
-                    onStageChange={(next) => {
-                      setDemoStage(next);
-                      setActiveJump(next === "opening" ? "opening" : "letter");
-                    }}
-                  />
-                </div>
-              </div>
-              <p className="vs-phone-caption">
-                Ketuk &ldquo;Buka Surat Kenangan&rdquo; lalu biarkan tulisan selesai untuk melihat foto muncul otomatis
-              </p>
             </div>
           </div>
 

@@ -36,7 +36,7 @@ export default function ProductDetail() {
   const [selectedNuansa, setSelectedNuansa] = useState<NuansaId>(NUANSA_WARNA_OPTIONS[0].id);
   const [qty, setQty] = useState(1);
   const [inisial, setInisial] = useState("");
-  const [whatsappNumber, setWhatsappNumber] = useState("6285235242425");
+  const [whatsappNumber, setWhatsappNumber] = useState("6281380046150");
 
   const mainCtaRef = useRef<HTMLButtonElement>(null);
   const touchStartX = useRef<number | null>(null);
@@ -52,7 +52,7 @@ export default function ProductDetail() {
 
   useEffect(() => {
     fetchWhatsAppNumber()
-      .then(number => setWhatsappNumber(normalizeWhatsApp(number) || "6285235242425"))
+      .then(number => setWhatsappNumber(normalizeWhatsApp(number) || "6281380046150"))
       .catch(() => undefined);
   }, []);
 
@@ -160,7 +160,7 @@ export default function ProductDetail() {
   const whatsappMessage = `Halo A Chapter, saya ingin bertanya tentang ${product.nama_produk}${
     product.id ? ` (ID: ${product.id})` : ""
   }. Saya memilih warna ${selectedNuansaOption.label} sebanyak ${qty}.`;
-  const whatsappUrl = `https://wa.me/${normalizeWhatsApp(whatsappNumber) || "6285235242425"}?text=${encodeURIComponent(
+  const whatsappUrl = `https://wa.me/${normalizeWhatsApp(whatsappNumber) || "6281380046150"}?text=${encodeURIComponent(
     whatsappMessage
   )}`;
 

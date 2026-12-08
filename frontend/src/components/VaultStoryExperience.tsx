@@ -133,9 +133,20 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
     const [audioError, setAudioError] = useState(false);
 
     // Amplop & efek ketik
-    const [envelopeOpened, setEnvelopeOpened] = useState(false);
+    const [envelopePhase, setEnvelopePhase] = useState<"closed" | "opening" | "open">("closed");
+    const envelopeOpened = envelopePhase === "open";
+    const envelopeTimersRef = useRef<number[]>([]);
     const [typedCount, setTypedCount] = useState(0);
     const [typewriterSkipped, setTypewriterSkipped] = useState(false);
+    const parchmentRef = useRef<HTMLDivElement | null>(null);
+    const userPausedAutoScrollRef = useRef(false);
+
+    const clearEnvelopeTimers = useCallback(() => {
+      envelopeTimersRef.current.forEach((id) => window.clearTimeout(id));
+      envelopeTimersRef.current = [];
+    }, []);
+
+    useEffect(() => clearEnvelopeTimers, [clearEnvelopeTimers]);
 
     // Photobooth otomatis muncul setelah surat selesai diketik
     const [photosRevealed, setPhotosRevealed] = useState(false);
@@ -247,7 +258,6 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
         const target = targetMap[section];
         if (!target) return;
 
-        if (section === "letter") setEnvelopeOpened(true);
         if (section === "photos") setPhotosRevealed(true);
 
         const container = scrollContainerRef?.current;
@@ -262,23 +272,47 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
       [scrollContainerRef]
     );
 
+    const triggerEnvelopeOpen = useCallback(() => {
+      clearEnvelopeTimers();
+      if (prefersReducedMotion()) {
+        setEnvelopePhase("open");
+        return;
+      }
+      setEnvelopePhase("opening");
+      const openTimer = window.setTimeout(() => {
+        setEnvelopePhase("open");
+      }, 1350);
+      envelopeTimersRef.current.push(openTimer);
+    }, [clearEnvelopeTimers]);
+
     const startLetterSequence = useCallback(() => {
+      clearEnvelopeTimers();
       didAutoRevealRef.current = false;
-      setEnvelopeOpened(false);
+      userPausedAutoScrollRef.current = false;
+      if (parchmentRef.current) {
+        parchmentRef.current.scrollTop = 0;
+      }
+      setEnvelopePhase("closed");
       setTypewriterSkipped(false);
       setTypedCount(0);
       setPhotosRevealed(false);
 
       if (prefersReducedMotion()) {
-        setEnvelopeOpened(true);
+        setEnvelopePhase("open");
         setTypedCount(letterBody.length);
         setPhotosRevealed(true);
         didAutoRevealRef.current = true;
         return;
       }
 
-      window.setTimeout(() => setEnvelopeOpened(true), 260);
-    }, [letterBody.length]);
+      const flapTimer = window.setTimeout(() => {
+        setEnvelopePhase("opening");
+      }, 450);
+      const revealTimer = window.setTimeout(() => {
+        setEnvelopePhase("open");
+      }, 1900);
+      envelopeTimersRef.current.push(flapTimer, revealTimer);
+    }, [clearEnvelopeTimers, letterBody.length]);
 
     const handleOpenStory = useCallback(
       (autoplayAudio = true) => {
@@ -307,8 +341,9 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
           if (stage !== "story") {
             setStage("story");
             onStageChange?.("story");
-            setEnvelopeOpened(true);
             if (target === "photos" || target === "video") {
+              clearEnvelopeTimers();
+              setEnvelopePhase("open");
               setTypewriterSkipped(true);
               setTypedCount(letterBody.length);
               setPhotosRevealed(true);
@@ -319,8 +354,12 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
             window.setTimeout(() => scrollToSection(target), 90);
           } else {
             if (target === "photos" || target === "video") {
+              clearEnvelopeTimers();
+              setEnvelopePhase("open");
               setPhotosRevealed(true);
               didAutoRevealRef.current = true;
+            } else if (target === "letter" && envelopePhase === "closed") {
+              triggerEnvelopeOpen();
             }
             scrollToSection(target);
           }
@@ -328,6 +367,8 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
         pauseAudio: pauseAudioNow,
       }),
       [
+        clearEnvelopeTimers,
+        envelopePhase,
         handleOpenStory,
         letterBody.length,
         onStageChange,
@@ -336,6 +377,7 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
         scrollToSection,
         stage,
         startLetterSequence,
+        triggerEnvelopeOpen,
       ]
     );
 
@@ -370,7 +412,7 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
       return () => spyObs.disconnect();
     }, [stage, scrollContainerRef, showVideoSection, photosRevealed]);
 
-    // Efek ketik huruf demi huruf setelah amplop terbuka
+    // Efek ketik huruf demi huruf yang ritmis setelah amplop terbuka
     useEffect(() => {
       if (stage !== "story" || !envelopeOpened || !letterBody) return;
       if (typewriterSkipped || prefersReducedMotion()) {
@@ -379,40 +421,65 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
       }
 
       setTypedCount(0);
-      let intervalId: number | null = null;
+      let cancelled = false;
+      let timerId: number | null = null;
+
+      const scheduleNext = (currentIdx: number) => {
+        if (cancelled || currentIdx >= letterBody.length) return;
+        const ch = letterBody[currentIdx];
+        let delay = 42;
+        if (ch === "," || ch === ";" || ch === "—") delay = 140;
+        else if (ch === "." || ch === "!" || ch === "?") delay = 260;
+        else if (ch === "\n") delay = 190;
+
+        timerId = window.setTimeout(() => {
+          if (cancelled) return;
+          const nextIdx = currentIdx + 1;
+          setTypedCount(nextIdx);
+          if (nextIdx < letterBody.length) {
+            scheduleNext(nextIdx);
+          }
+        }, delay);
+      };
+
       const startDelay = window.setTimeout(() => {
-        intervalId = window.setInterval(() => {
-          setTypedCount((prev) => {
-            if (prev >= letterBody.length) {
-              if (intervalId !== null) window.clearInterval(intervalId);
-              return prev;
-            }
-            return prev + 1;
-          });
-        }, 24);
-      }, 520);
+        if (!cancelled) scheduleNext(0);
+      }, 760);
 
       return () => {
+        cancelled = true;
         window.clearTimeout(startDelay);
-        if (intervalId !== null) window.clearInterval(intervalId);
+        if (timerId !== null) window.clearTimeout(timerId);
       };
     }, [stage, envelopeOpened, letterBody, typewriterSkipped]);
 
     const isTypewriterDone = typedCount >= letterBody.length;
     const displayedLetter = isTypewriterDone ? letterBody : letterBody.slice(0, typedCount);
 
-    // Begitu ketikan surat selesai → munculkan Photobooth 4-Cut & auto-scroll lembut ke foto
+    // Auto-scroll lembut di dalam wadah surat saat tulisan panjang bertambah
+    useEffect(() => {
+      if (stage !== "story" || !envelopeOpened) return;
+      if (typewriterSkipped || userPausedAutoScrollRef.current) return;
+      const el = parchmentRef.current;
+      if (!el) return;
+      const overflow = el.scrollHeight - el.clientHeight;
+      if (overflow > 2 && el.scrollTop < overflow) {
+        el.scrollTop = overflow;
+      }
+    }, [stage, envelopeOpened, typedCount, isTypewriterDone, typewriterSkipped]);
+
+    // Begitu ketikan surat selesai → jeda tenang lalu munculkan Photobooth 4-Cut
     useEffect(() => {
       if (stage !== "story" || !envelopeOpened || !isTypewriterDone) return;
       if (didAutoRevealRef.current) return;
 
       didAutoRevealRef.current = true;
-      const revealDelay = typewriterSkipped || prefersReducedMotion() ? 180 : 680;
+      const revealDelay = typewriterSkipped || prefersReducedMotion() ? 220 : 1250;
       const revealTimer = window.setTimeout(() => {
         setPhotosRevealed(true);
         window.setTimeout(() => {
           scrollToSection("photos");
-        }, 220);
+        }, 260);
       }, revealDelay);
 
       return () => window.clearTimeout(revealTimer);
@@ -617,32 +684,49 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
                 </p>
               </header>
 
-              <div className={`vsx-envelope-stage${envelopeOpened ? " is-open" : ""}`}>
-                {!envelopeOpened && (
-                  <button
-                    type="button"
-                    className="vsx-envelope-closed-btn"
-                    onClick={() => setEnvelopeOpened(true)}
-                    aria-label="Ketuk untuk membuka amplop surat"
-                  >
-                    <div className="vsx-envelope-body">
-                      <span className="vsx-envelope-flap" />
-                      <span className="vsx-envelope-seal">
-                        <Heart size={16} />
-                      </span>
-                      <span className="vsx-envelope-caption">
-                        Membuka surat untukmu...
-                      </span>
-                    </div>
-                  </button>
-                )}
+              <div className={`vsx-envelope-stage is-${envelopePhase}`}>
+                <div
+                  className={`vsx-envelope-shell is-${envelopePhase}`}
+                  aria-hidden={envelopePhase === "open"}
+                >
+                  <div className="vsx-envelope-shell-inner">
+                    <button
+                      type="button"
+                      className={`vsx-envelope-closed-btn is-${envelopePhase}`}
+                      onClick={triggerEnvelopeOpen}
+                      tabIndex={envelopePhase === "open" ? -1 : 0}
+                      aria-label="Ketuk untuk membuka amplop surat"
+                    >
+                      <div className="vsx-envelope-body">
+                        <span className="vsx-envelope-back" aria-hidden="true" />
+                        <div className="vsx-envelope-paper" aria-hidden="true">
+                          <span className="vsx-envelope-paper-eyebrow">A CHAPTER</span>
+                          <span className="vsx-envelope-paper-line is-long" />
+                          <span className="vsx-envelope-paper-line is-mid" />
+                          <span className="vsx-envelope-paper-line is-short" />
+                        </div>
+                        <span className="vsx-envelope-pocket" aria-hidden="true" />
+                        <span className="vsx-envelope-flap" aria-hidden="true" />
+                        <span className="vsx-envelope-seal" aria-hidden="true">
+                          <Heart size={15} />
+                        </span>
+                        <span className="vsx-envelope-caption">
+                          {envelopePhase === "opening"
+                            ? "Membuka segel surat..."
+                            : "Membuka surat untukmu..."}
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
 
                 <div className={`vsx-letter-reveal${envelopeOpened ? " is-open" : ""}`}>
-                  <div className="vsx-envelope-pocket-top" aria-hidden="true">
-                    <span className="vsx-pocket-flap" />
-                  </div>
+                  <div className="vsx-letter-reveal-inner">
+                    <div className="vsx-envelope-pocket-top" aria-hidden="true">
+                      <span className="vsx-pocket-flap" />
+                    </div>
 
-                  <div className="vsx-lace-sheet">
+                    <div className="vsx-lace-sheet">
                     <img
                       src="/landing/lace-letter-frame.webp"
                       alt="Papan renda surat rahasia"
@@ -650,7 +734,20 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
                       loading="lazy"
                     />
                     <div
+                      ref={parchmentRef}
                       className="vsx-lace-parchment"
+                      onWheel={() => {
+                        const el = parchmentRef.current;
+                        if (!el) return;
+                        const atBottom = el.scrollHeight - el.clientHeight - el.scrollTop < 12;
+                        userPausedAutoScrollRef.current = !atBottom;
+                      }}
+                      onTouchMove={() => {
+                        const el = parchmentRef.current;
+                        if (!el) return;
+                        const atBottom = el.scrollHeight - el.clientHeight - el.scrollTop < 12;
+                        userPausedAutoScrollRef.current = !atBottom;
+                      }}
                       onClick={() => {
                         if (!isTypewriterDone) {
                           setTypewriterSkipped(true);
@@ -683,6 +780,7 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
                     </div>
                   </div>
                 </div>
+              </div>
               </div>
 
               <div className="vsx-letter-actions">

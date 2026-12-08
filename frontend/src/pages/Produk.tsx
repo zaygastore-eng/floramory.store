@@ -13,7 +13,7 @@ import { resolveVaultMedia } from "@/lib/media";
 import { applyProductMeta } from "@/lib/seo";
 import { pageUrl, normalizeWhatsApp } from "@/lib/site";
 
-const WA_FALLBACK = "6285235242425";
+const WA_FALLBACK = "6281380046150";
 
 export default function Produk() {
   const [product, setProduct] = useState<Product | null>(null);

@@ -33,7 +33,7 @@ export default function OrderTracking() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<OrderStatusLookupResult | null>(null);
-  const [waNumber, setWaNumber] = useState("6285235242425");
+  const [waNumber, setWaNumber] = useState("6281380046150");
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -45,7 +45,7 @@ export default function OrderTracking() {
     });
 
     fetchWhatsAppNumber()
-      .then((num) => setWaNumber(normalizeWhatsApp(num) || "6285235242425"))
+      .then((num) => setWaNumber(normalizeWhatsApp(num) || "6281380046150"))
       .catch(() => undefined);
 
     const params = new URLSearchParams(window.location.search);

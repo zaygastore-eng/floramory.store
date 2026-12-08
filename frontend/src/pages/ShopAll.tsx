@@ -32,7 +32,7 @@ export default function ShopAll() {
   const [isCatFilterOpen, setIsCatFilterOpen] = useState(false);
   const catFilterDropdownRef = useRef<HTMLDivElement>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [whatsappNumber, setWhatsappNumber] = useState("6285235242425");
+  const [whatsappNumber, setWhatsappNumber] = useState("6281380046150");
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export default function ShopAll() {
       .finally(() => setLoading(false));
 
     fetchWhatsAppNumber().then(num => {
-      setWhatsappNumber(normalizeWhatsApp(num) || "6285235242425");
+      setWhatsappNumber(normalizeWhatsApp(num) || "6281380046150");
     });
 
     fetchProductCategories().then(cats => {

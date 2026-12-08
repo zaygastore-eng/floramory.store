@@ -2,7 +2,7 @@ import { normalizeWhatsApp } from "@/lib/site";
 
 const SUPABASE_URL = String(import.meta.env.VITE_SUPABASE_URL || "").replace(/\/$/, "");
 const SUPABASE_ANON_KEY = String(import.meta.env.VITE_SUPABASE_ANON_KEY || "");
-const FALLBACK_WA_NUMBER = String(import.meta.env.VITE_WA_NUMBER || "6285235242425");
+const FALLBACK_WA_NUMBER = String(import.meta.env.VITE_WA_NUMBER || "6281380046150");
 
 const FUNCTIONS_BASE_URL = String(import.meta.env.VITE_SUPABASE_FUNCTIONS_URL || "")
   .replace(/\/$/, "");

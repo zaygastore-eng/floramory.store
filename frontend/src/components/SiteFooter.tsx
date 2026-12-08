@@ -5,12 +5,12 @@ import { fetchWhatsAppNumber } from "@/lib/api";
 import { normalizeWhatsApp } from "@/lib/site";
 
 export default function SiteFooter() {
-  const [whatsappNumber, setWhatsappNumber] = useState("6285235242425");
+  const [whatsappNumber, setWhatsappNumber] = useState("6281380046150");
 
   useEffect(() => {
     let active = true;
     fetchWhatsAppNumber().then((number) => {
-      if (active) setWhatsappNumber(normalizeWhatsApp(number) || "6285235242425");
+      if (active) setWhatsappNumber(normalizeWhatsApp(number) || "6281380046150");
     });
     return () => {
       active = false;
@@ -48,7 +48,7 @@ export default function SiteFooter() {
             <h2 className="atelier-footer-title" id="footer-concierge-title">CONCIERGE &amp; STUDIO</h2>
             <ul className="atelier-footer-links">
               <li><a href={conciergeUrl} target="_blank" rel="noopener noreferrer">WhatsApp Concierge</a></li>
-              <li><a href="mailto:Kontakgaluh11@gmail.com">Kontakgaluh11@gmail.com</a></li>
+              <li><a href="mailto:achapter.official@gmail.com">achapter.official@gmail.com</a></li>
               <li><span>Mon – Sat, 09.00 – 18.00 · Surabaya</span></li>
             </ul>
           </section>

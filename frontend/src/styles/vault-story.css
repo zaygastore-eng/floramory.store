@@ -328,8 +328,8 @@
 }
 
 .vsx-mode-demo .vsx-story {
-  padding: 0.65rem 0.85rem 4.2rem;
-  gap: 1.9rem;
+  padding: 0.55rem 0.5rem 4.2rem;
+  gap: 1.65rem;
 }
 
 /* ── Discreet Corner Audio Pill (suara latar, bukan tampilan utama) ── */
@@ -455,25 +455,25 @@
 /* ── Section Heads ── */
 .vsx-story-top-head {
   text-align: center;
-  margin-bottom: 1rem;
+  margin-bottom: 0.65rem;
 }
 
 .vsx-story-title {
-  margin: 0.25rem 0 0.25rem;
+  margin: 0.2rem 0 0.2rem;
   font-family: "Parisienne", var(--font-script), cursive;
   font-weight: 400;
-  font-size: clamp(1.9rem, 6vw, 2.8rem);
-  line-height: 1.1;
+  font-size: clamp(1.45rem, 4.4vw, 2.05rem);
+  line-height: 1.18;
   color: var(--vsx-text);
 }
 
 .vsx-mode-demo .vsx-story-title {
-  font-size: 1.65rem;
+  font-size: 1.28rem;
 }
 
 .vsx-story-sub {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   color: var(--vsx-muted);
 }
 
@@ -900,19 +900,49 @@
   50% { transform: translateY(4px); }
 }
 
-/* ── SECTION 2: ANIMATED ENVELOPE & LACE LETTER ── */
+/* ── SECTION 2: ANIMATED ENVELOPE & LACE LETTER (Continuous Pull-Out & Morph) ── */
 .vsx-envelope-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  position: relative;
+}
+
+.vsx-envelope-shell {
+  grid-area: 1 / 1;
+  width: 100%;
+  z-index: 3;
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 720ms cubic-bezier(0.22, 1, 0.36, 1) 120ms,
+    transform 820ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
+}
+
+.vsx-envelope-shell.is-open {
+  opacity: 0;
+  transform: translateY(34px) scale(0.92);
+  pointer-events: none;
+}
+
+.vsx-envelope-shell-inner {
+  overflow: visible;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 2.6rem 0.5rem 1rem;
 }
 
 .vsx-envelope-closed-btn {
-  width: min(100%, 300px);
+  width: min(100%, 290px);
   border: 0;
   background: transparent;
   padding: 0;
   cursor: pointer;
+  perspective: 1100px;
 }
 
 .vsx-envelope-body {
@@ -922,76 +952,190 @@
   border-radius: 12px;
   background: var(--vsx-envelope);
   border: 1.5px solid var(--vsx-card-border);
-  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 20px 42px rgba(0, 0, 0, 0.14);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  transition: transform 220ms ease;
+  justify-content: flex-end;
+  padding-bottom: 0.7rem;
+  transform-style: preserve-3d;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 360ms ease;
 }
 
 .vsx-envelope-closed-btn:hover .vsx-envelope-body {
-  transform: translateY(-3px) scale(1.01);
+  transform: translateY(-3px) scale(1.012);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.18);
 }
 
+.vsx-envelope-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.06) 0%, transparent 45%);
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Inner parchment card that glides up when the flap opens */
+.vsx-envelope-paper {
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  bottom: 10%;
+  height: 78%;
+  z-index: 2;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #fffdf9 0%, #f8f1e6 100%);
+  border: 1px solid rgba(197, 168, 128, 0.45);
+  box-shadow: 0 6px 18px rgba(45, 22, 26, 0.12);
+  padding: 0.65rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.32rem;
+  transform: translateY(10%) scale(0.96);
+  opacity: 0.92;
+  transition:
+    transform 920ms cubic-bezier(0.22, 1, 0.36, 1) 360ms,
+    opacity 540ms ease 320ms,
+    box-shadow 700ms ease 360ms;
+}
+
+.vsx-envelope-closed-btn.is-opening .vsx-envelope-paper,
+.vsx-envelope-closed-btn.is-open .vsx-envelope-paper {
+  transform: translateY(-56%) scale(1.03);
+  opacity: 1;
+  box-shadow: 0 16px 32px rgba(45, 22, 26, 0.18);
+}
+
+.vsx-envelope-paper-eyebrow {
+  font-family: var(--font-display);
+  font-size: 0.52rem;
+  letter-spacing: 0.22em;
+  color: #6b1f2a;
+  opacity: 0.72;
+  margin-bottom: 0.12rem;
+}
+
+.vsx-envelope-paper-line {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(83, 27, 33, 0.14);
+}
+
+.vsx-envelope-paper-line.is-long { width: 82%; }
+.vsx-envelope-paper-line.is-mid { width: 64%; }
+.vsx-envelope-paper-line.is-short { width: 46%; }
+
+/* Front V-fold pocket masking the lower half of the emerging letter */
+.vsx-envelope-pocket {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 11px;
+  background: var(--vsx-envelope);
+  clip-path: polygon(0 18%, 50% 58%, 100% 18%, 100% 100%, 0 100%);
+  box-shadow: inset 0 -10px 22px rgba(0, 0, 0, 0.04);
+  pointer-events: none;
+}
+
+/* 3D hinged triangular top flap */
 .vsx-envelope-flap {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 55%;
+  height: 56%;
+  z-index: 4;
   background: var(--vsx-envelope-flap);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  transform-origin: top center;
+  transform: rotateX(0deg);
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.09));
+  transition:
+    transform 880ms cubic-bezier(0.28, 0.78, 0.14, 1) 120ms,
+    filter 540ms ease 120ms,
+    z-index 0ms linear 420ms;
+  pointer-events: none;
+}
+
+.vsx-envelope-closed-btn.is-opening .vsx-envelope-flap,
+.vsx-envelope-closed-btn.is-open .vsx-envelope-flap {
+  transform: rotateX(-176deg);
+  filter: drop-shadow(0 -2px 4px rgba(0, 0, 0, 0.04));
+  z-index: 1;
 }
 
 .vsx-envelope-seal {
-  position: relative;
-  z-index: 2;
-  width: 44px;
-  height: 44px;
+  position: absolute;
+  top: 52%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  background: #6B1F2A;
-  color: #FAF3E8;
-  border: 2px solid #C5A880;
+  background: radial-gradient(circle at 32% 30%, #862936 0%, #5e1822 100%);
+  color: #faf3e8;
+  border: 2px solid #c5a880;
   display: grid;
   place-items: center;
-  box-shadow: 0 6px 16px rgba(83, 27, 33, 0.35);
-  animation: vsxGentleFloat 2.8s ease-in-out infinite;
+  box-shadow: 0 6px 16px rgba(83, 27, 33, 0.36);
+  transition:
+    opacity 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 380ms ease;
+  pointer-events: none;
+}
+
+.vsx-envelope-closed-btn.is-opening .vsx-envelope-seal,
+.vsx-envelope-closed-btn.is-open .vsx-envelope-seal {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.5);
+  box-shadow: 0 0 22px rgba(197, 168, 128, 0.65);
 }
 
 .vsx-envelope-caption {
   position: relative;
-  z-index: 2;
-  margin-top: 0.7rem;
-  font-size: 0.7rem;
+  z-index: 5;
+  font-size: 0.68rem;
   font-weight: 600;
+  letter-spacing: 0.03em;
   color: var(--vsx-text);
-  opacity: 0.82;
+  opacity: 0.78;
+  transition: opacity 320ms ease;
 }
 
+.vsx-envelope-closed-btn.is-opening .vsx-envelope-caption {
+  opacity: 0.45;
+}
+
+/* Continuous morph reveal on the exact same grid cell (zero layout jump) */
 .vsx-letter-reveal {
-  display: none;
+  grid-area: 1 / 1;
   width: 100%;
-  flex-direction: column;
-  align-items: center;
+  z-index: 2;
+  opacity: 0;
+  transform: translateY(20px) scale(0.84);
+  pointer-events: none;
+  transition:
+    opacity 840ms cubic-bezier(0.22, 1, 0.36, 1) 140ms,
+    transform 920ms cubic-bezier(0.22, 1, 0.36, 1) 100ms;
 }
 
 .vsx-letter-reveal.is-open {
-  display: flex;
-  animation: vsxLetterSlideOut 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  z-index: 4;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
 }
 
-@keyframes vsxLetterSlideOut {
-  0% {
-    opacity: 0;
-    transform: translateY(34px) scale(0.94);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.vsx-letter-reveal-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.25rem 0 0.5rem;
 }
 
 .vsx-envelope-pocket-top {
@@ -1017,14 +1161,15 @@
 .vsx-lace-sheet {
   position: relative;
   z-index: 2;
-  width: min(100%, 380px);
-  aspect-ratio: 804 / 848;
+  width: min(100%, 460px);
+  aspect-ratio: 804 / 940;
   border-radius: 10px;
   box-shadow: 0 20px 44px rgba(0, 0, 0, 0.16);
 }
 
 .vsx-mode-demo .vsx-lace-sheet {
-  width: min(100%, 300px);
+  width: 100%;
+  aspect-ratio: 804 / 920;
 }
 
 .vsx-lace-mat {

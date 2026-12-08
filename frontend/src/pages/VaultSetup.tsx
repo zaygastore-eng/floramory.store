@@ -764,7 +764,7 @@ export default function VaultSetup() {
     Object.values(uploadingPhotoSlots).some(Boolean) ||
     Object.values(compressingSlots).some(Boolean);
 
-  const whatsappHelpUrl = `https://wa.me/6285235242425?text=${encodeURIComponent(
+  const whatsappHelpUrl = `https://wa.me/6281380046150?text=${encodeURIComponent(
     `Halo A Chapter Concierge, saya ingin menanyakan status konfirmasi DP 50% manual untuk pesanan #${orderLabel}.`
   )}`;
 
@@ -808,7 +808,7 @@ export default function VaultSetup() {
             </p>
             <div style={{ marginTop: "1.5rem" }}>
               <a
-                href="https://wa.me/6285235242425"
+                href="https://wa.me/6281380046150"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hero-cta hero-cta-primary"

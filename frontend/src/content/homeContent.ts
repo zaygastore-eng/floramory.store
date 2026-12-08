@@ -342,7 +342,7 @@ export const homeContent = {
     ],
   },
   concierge: {
-    whatsappNumber: "085235242425",
+    whatsappNumber: "081380046150",
     orderGuidance: [
       "Pilih karya di halaman produk, atur warna dan jumlah, lalu lanjutkan ke halaman pre-order.",
       "Lengkapi nama, WhatsApp, serta kota dan alamat pengiriman bila sudah tersedia.",
