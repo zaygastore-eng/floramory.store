@@ -377,7 +377,7 @@ export async function uploadProductImage(
   const path = `/storage/v1/object/product-images/${safeId}/${field}.webp`;
 
   const { status, data } = await adminCall("proxy", {
-    method: "PUT",
+    method: "POST",
     path,
     body: base64,
     contentType: compressed.type || "image/webp",
@@ -570,8 +570,13 @@ export async function verifyVaultPin(
   };
 }
 
+export type VaultAuthMode = "whatsapp_otp" | "pin" | "none";
+
 export interface VaultPreviewResult {
   product: Product;
+  authMode: VaultAuthMode;
+  maskedWhatsapp?: string;
+  cooldownSeconds?: number;
   hasPin: boolean;
   hasVault: boolean;
   unlocked: boolean;
@@ -579,18 +584,58 @@ export interface VaultPreviewResult {
 }
 
 /**
- * Metadata brankas yang aman ditampilkan sebelum PIN dimasukkan.
- * Isi surat/media hanya ikut jika produk memang tidak punya PIN.
+ * Metadata brankas yang aman ditampilkan sebelum verifikasi OTP/PIN.
+ * Isi surat/media hanya ikut jika produk memang tidak terkunci.
  */
 export async function fetchVaultPreview(productId: string): Promise<VaultPreviewResult | null> {
   const data = await callVaultPin({ action: "preview", product_id: productId });
   if (data.ok !== true || !isRecord(data.product)) return null;
+  const rawMode = String(data.auth_mode || "");
+  const authMode: VaultAuthMode =
+    rawMode === "whatsapp_otp" || rawMode === "pin" || rawMode === "none"
+      ? rawMode
+      : data.has_pin === true
+        ? "pin"
+        : "none";
   return {
     product: normalizeProduct(data.product as Partial<Product>),
+    authMode,
+    ...(typeof data.masked_whatsapp === "string" && data.masked_whatsapp
+      ? { maskedWhatsapp: data.masked_whatsapp }
+      : {}),
+    ...(typeof data.cooldown_seconds === "number"
+      ? { cooldownSeconds: data.cooldown_seconds }
+      : {}),
     hasPin: data.has_pin === true,
     hasVault: data.has_vault === true,
     unlocked: data.unlocked === true,
     locked: data.locked === true,
+  };
+}
+
+export interface VaultRequestOtpResult {
+  ok: boolean;
+  sent: boolean;
+  maskedWhatsapp?: string;
+  expiresIn?: number;
+  cooldownSeconds?: number;
+  locked?: boolean;
+  message?: string;
+}
+
+/**
+ * Minta server mengirim kode OTP 6 digit ke WhatsApp penerima via Meta Cloud API.
+ */
+export async function requestVaultOtp(productId: string): Promise<VaultRequestOtpResult> {
+  const data = await callVaultPin({ action: "request_otp", product_id: productId });
+  return {
+    ok: data.ok === true,
+    sent: data.sent === true,
+    ...(typeof data.masked_whatsapp === "string" ? { maskedWhatsapp: data.masked_whatsapp } : {}),
+    ...(typeof data.expires_in === "number" ? { expiresIn: data.expires_in } : {}),
+    ...(typeof data.cooldown_seconds === "number" ? { cooldownSeconds: data.cooldown_seconds } : {}),
+    ...(data.locked === true ? { locked: true } : {}),
+    ...(typeof data.message === "string" ? { message: data.message } : {}),
   };
 }
 

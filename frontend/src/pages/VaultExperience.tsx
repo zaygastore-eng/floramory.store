@@ -4,8 +4,10 @@ import {
   fetchVaultPreview,
   fetchWhatsAppNumber,
   openVault,
+  requestVaultOtp,
   getVaultAudioUrl,
   type Product,
+  type VaultAuthMode,
 } from "@/lib/api";
 import { resolveVaultMedia } from "@/lib/media";
 import { normalizeWhatsApp } from "@/lib/site";
@@ -43,13 +45,27 @@ export default function VaultExperience({
   const [error, setError] = useState(false);
   const [waNumber, setWaNumber] = useState(WA_FALLBACK);
 
-  // PIN Unlock state
+  // OTP / PIN Unlock state
   const [vaultUnlocked, setVaultUnlocked] = useState(Boolean(previewData));
+  const [authMode, setAuthMode] = useState<VaultAuthMode>("pin");
+  const [maskedWhatsapp, setMaskedWhatsapp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpInfo, setOtpInfo] = useState("");
   const [pinDigits, setPinDigits] = useState<string[]>(() => Array(6).fill(""));
   const [pinBusy, setPinBusy] = useState(false);
   const [pinMessage, setPinMessage] = useState("");
   const [pinLocked, setPinLocked] = useState(false);
   const pinInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setOtpCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [otpCooldown]);
 
   const celebration = resolveVaultCelebration(product);
   const isCelebration = celebration.isCelebration;
@@ -114,6 +130,13 @@ export default function VaultExperience({
 
       let current = preview.product;
       setProduct(current);
+      setAuthMode(preview.authMode);
+      setMaskedWhatsapp(preview.maskedWhatsapp || "");
+      setPinLocked(preview.locked);
+      if (preview.cooldownSeconds && preview.cooldownSeconds > 0) {
+        setOtpCooldown(preview.cooldownSeconds);
+        setOtpSent(true);
+      }
 
       applyProductMeta({
         id: current.id,
@@ -130,7 +153,10 @@ export default function VaultExperience({
 
       let savedToken = "";
       try {
-        savedToken = sessionStorage.getItem(tokenKey(current.id)) || "";
+        savedToken =
+          localStorage.getItem(tokenKey(current.id)) ||
+          sessionStorage.getItem(tokenKey(current.id)) ||
+          "";
       } catch {
         savedToken = "";
       }
@@ -144,7 +170,7 @@ export default function VaultExperience({
         setVaultUnlocked(true);
         if (opened.token) {
           try {
-            sessionStorage.setItem(tokenKey(current.id), opened.token);
+            localStorage.setItem(tokenKey(current.id), opened.token);
           } catch {
             // storage tidak tersedia: tetap tampilkan konten sesi ini
           }
@@ -152,6 +178,7 @@ export default function VaultExperience({
         return;
       }
       try {
+        localStorage.removeItem(tokenKey(current.id));
         sessionStorage.removeItem(tokenKey(current.id));
       } catch {
         // ignore
@@ -195,11 +222,41 @@ export default function VaultExperience({
     pinInputRefs.current[Math.min(pasted.length, 5)]?.focus();
   };
 
+  const handleRequestOtp = async () => {
+    if (!product || otpSending || otpCooldown > 0) return;
+    setOtpSending(true);
+    setPinMessage("");
+    setOtpInfo("");
+    try {
+      const res = await requestVaultOtp(product.id);
+      if (!res.ok) {
+        setPinMessage(res.message || "Gagal mengirim kode OTP ke WhatsApp.");
+        setPinLocked(Boolean(res.locked));
+        if (res.cooldownSeconds && res.cooldownSeconds > 0) {
+          setOtpCooldown(res.cooldownSeconds);
+        }
+        return;
+      }
+      setOtpSent(true);
+      if (res.maskedWhatsapp) setMaskedWhatsapp(res.maskedWhatsapp);
+      setOtpCooldown(res.cooldownSeconds || 60);
+      setOtpInfo(
+        res.message ||
+          `Kode OTP 6 digit telah dikirim ke WhatsApp ${res.maskedWhatsapp || maskedWhatsapp}. Berlaku 5 menit.`
+      );
+      window.setTimeout(() => pinInputRefs.current[0]?.focus(), 80);
+    } catch (err) {
+      setPinMessage(err instanceof Error ? err.message : "Gagal mengirim kode OTP.");
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
   const handleVerifyPin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!product) return;
     const pin = pinDigits.join("");
-    if (!/^\d{4,6}$/.test(pin)) return;
+    if (authMode === "whatsapp_otp" ? !/^\d{6}$/.test(pin) : !/^\d{4,6}$/.test(pin)) return;
 
     setPinBusy(true);
     setPinMessage("");
@@ -208,21 +265,32 @@ export default function VaultExperience({
     try {
       const res = await openVault(product.id, { pin });
       if (!res.ok || !res.verified) {
-        setPinMessage(res.message || "PIN rahasia tidak sesuai. Periksa kartu ucapan.");
+        setPinMessage(
+          res.message ||
+            (authMode === "whatsapp_otp"
+              ? "Kode OTP tidak sesuai. Periksa kembali pesan WhatsApp Anda."
+              : "PIN rahasia tidak sesuai. Periksa kartu ucapan.")
+        );
         setPinLocked(Boolean(res.locked));
         return;
       }
       if (res.product) setProduct(res.product);
       if (res.token) {
         try {
-          sessionStorage.setItem(`fm_vault_token_${product.id}`, res.token);
+          localStorage.setItem(`fm_vault_token_${product.id}`, res.token);
         } catch {
           // storage tidak tersedia: konten tetap tampil untuk sesi ini
         }
       }
       setVaultUnlocked(true);
     } catch (err) {
-      setPinMessage(err instanceof Error ? err.message : "Terjadi kesalahan saat memeriksa PIN.");
+      setPinMessage(
+        err instanceof Error
+          ? err.message
+          : authMode === "whatsapp_otp"
+            ? "Terjadi kesalahan saat memverifikasi OTP."
+            : "Terjadi kesalahan saat memeriksa PIN."
+      );
     } finally {
       setPinBusy(false);
     }
@@ -318,15 +386,54 @@ export default function VaultExperience({
       ? product.pesan_personal?.trim() || "Lagu yang dipilih khusus untuk mewakili setiap rasa yang tak sempat terucap."
       : "Dengarkan dengan saksama suara yang dirangkai untuk menemani babak terindah hidupmu.";
 
+  const isWhatsappOtp = authMode === "whatsapp_otp";
+
   const pinCard = (
-    <div className={`vault-pin-card${isCelebration ? " celebration-pin-card" : ""}`} role="dialog" aria-label="Verifikasi PIN Brankas">
+    <div
+      className={`vault-pin-card${isCelebration ? " celebration-pin-card" : ""}`}
+      role="dialog"
+      aria-label={isWhatsappOtp ? "Verifikasi OTP WhatsApp Brankas" : "Verifikasi PIN Brankas"}
+    >
       <div className="vault-pin-icon" aria-hidden="true">🔒</div>
-      <h2 className="vault-pin-heading">Brankas Memori Terkunci</h2>
+      <h2 className="vault-pin-heading">
+        {isWhatsappOtp ? "Verifikasi WhatsApp Penerima" : "Brankas Memori Terkunci"}
+      </h2>
       <p className="vault-pin-desc">
-        {isCelebration
-          ? `Masukkan 6 digit PIN dari kartu ucapan fisik untuk membuka ${moment?.name.toLowerCase() || "momen"} yang disiapkan ${sender}.`
-          : "Karya botani ini membawa pesan pribadi rahasia. Masukkan 6 digit PIN dari kartu ucapan fisik untuk membuka memori Anda."}
+        {isWhatsappOtp
+          ? `Untuk menjaga privasi kenangan dari ${sender}, kirim kode OTP 6 digit ke WhatsApp penerima (${maskedWhatsapp || "terdaftar"}).`
+          : isCelebration
+            ? `Masukkan 6 digit PIN dari kartu ucapan fisik untuk membuka ${moment?.name.toLowerCase() || "momen"} yang disiapkan ${sender}.`
+            : "Karya botani ini membawa pesan pribadi rahasia. Masukkan 6 digit PIN dari kartu ucapan fisik untuk membuka memori Anda."}
       </p>
+
+      {isWhatsappOtp && (
+        <div style={{ width: "100%", marginBottom: "1rem" }}>
+          <button
+            type="button"
+            disabled={otpSending || otpCooldown > 0 || pinLocked}
+            onClick={handleRequestOtp}
+            className={`hero-cta ${otpSent ? "hero-cta-secondary" : "hero-cta-primary"} vault-pin-submit`}
+            style={{ width: "100%" }}
+          >
+            {otpSending
+              ? "Mengirim OTP ke WhatsApp..."
+              : otpCooldown > 0
+                ? `Kirim ulang OTP (${otpCooldown}d)`
+                : otpSent
+                  ? "Kirim Ulang Kode OTP"
+                  : "KIRIM KODE OTP KE WHATSAPP"}
+          </button>
+          {otpInfo && (
+            <p
+              role="status"
+              className="vault-pin-message"
+              style={{ marginTop: "0.55rem", color: "#2d6a4f", background: "rgba(45, 106, 79, 0.08)" }}
+            >
+              {otpInfo}
+            </p>
+          )}
+        </div>
+      )}
 
       <form onSubmit={handleVerifyPin} className="vault-pin-form">
         <div className="vault-pin-inputs">
@@ -336,6 +443,7 @@ export default function VaultExperience({
               ref={el => { pinInputRefs.current[i] = el; }}
               type="tel"
               inputMode="numeric"
+              autoComplete={i === 0 ? "one-time-code" : "off"}
               maxLength={1}
               className="vault-pin-digit"
               value={pinDigits[i]}
@@ -346,7 +454,7 @@ export default function VaultExperience({
                 }
               }}
               onPaste={handlePinPaste}
-              aria-label={`Digit PIN ke-${i + 1}`}
+              aria-label={isWhatsappOtp ? `Digit OTP ke-${i + 1}` : `Digit PIN ke-${i + 1}`}
             />
           ))}
         </div>
@@ -359,19 +467,29 @@ export default function VaultExperience({
 
         <button
           type="submit"
-          disabled={pinBusy || pinDigits.filter(Boolean).length < (isCelebration ? 6 : 4)}
+          disabled={pinBusy || pinDigits.filter(Boolean).length < (isWhatsappOtp || isCelebration ? 6 : 4)}
           className="hero-cta hero-cta-primary vault-pin-submit"
         >
-          {pinBusy ? "Memverifikasi..." : "BUKA BRANKAS MEMORI →"}
+          {pinBusy
+            ? "Memverifikasi..."
+            : isWhatsappOtp
+              ? "VERIFIKASI & BUKA BRANKAS →"
+              : "BUKA BRANKAS MEMORI →"}
         </button>
 
         <a
-          href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Halo A Chapter, kartu kado saya untuk produk ID ${product.id} tidak terbaca. Mohon bantuan PIN.`)}`}
+          href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
+            isWhatsappOtp
+              ? `Halo A Chapter, saya butuh bantuan OTP WhatsApp untuk membuka Memory Vault produk ID ${product.id}.`
+              : `Halo A Chapter, kartu kado saya untuk produk ID ${product.id} tidak terbaca. Mohon bantuan PIN.`
+          )}`}
           target="_blank"
           rel="noopener noreferrer"
           className="vault-pin-help-link"
         >
-          PIN tidak terbaca atau hilang? Bantuan WhatsApp
+          {isWhatsappOtp
+            ? "Nomor WhatsApp berubah atau kode tidak masuk? Bantuan Concierge"
+            : "PIN tidak terbaca atau hilang? Bantuan WhatsApp"}
         </a>
       </form>
     </div>
@@ -394,7 +512,9 @@ export default function VaultExperience({
           </header>
           {pinCard}
           <p className="celebration-footnote">
-            A Chapter Botanical Atelier · PIN fisik ada di dalam boks kado
+            {isWhatsappOtp
+              ? "A Chapter Botanical Atelier · Dilindungi verifikasi OTP WhatsApp resmi"
+              : "A Chapter Botanical Atelier · PIN fisik ada di dalam boks kado"}
           </p>
         </div>
       </div>

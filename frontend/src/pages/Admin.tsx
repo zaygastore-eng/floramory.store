@@ -842,8 +842,8 @@ export default function Admin() {
   };
 
   const saveProductAndGenerateQR = async () => {
-    if (!form.id.trim() || !baseUrl.trim()) {
-      showToast("Isi ID Produk dan Base URL terlebih dahulu");
+    if (!form.id.trim() || (!form.isCatalog && !baseUrl.trim())) {
+      showToast(form.isCatalog ? "Isi ID Produk terlebih dahulu" : "Isi ID Produk dan Base URL terlebih dahulu");
       return;
     }
     if (!form.nama.trim() || !form.tier.trim() || !form.harga.trim()) {
@@ -1635,9 +1635,15 @@ export default function Admin() {
               <button
                 type="button"
                 className="admin-upload-btn"
-                disabled={uploadingImage || !form.id.trim()}
+                disabled={uploadingImage}
                 title={!form.id.trim() ? "Isi ID Produk dulu" : "Unggah & kompresi ke WebP (maks 5 MB)"}
-                onClick={() => produkUploadRef.current?.click()}
+                onClick={() => {
+                  if (!form.id.trim()) {
+                    showToast("Harap isi ID Produk terlebih dahulu sebelum mengunggah foto.", "alert");
+                    return;
+                  }
+                  produkUploadRef.current?.click();
+                }}
               >
                 {uploadingImage ? "Mengunggah..." : "Unggah & Optimasi"}
               </button>
@@ -1677,9 +1683,15 @@ export default function Admin() {
               <button
                 type="button"
                 className="admin-upload-btn"
-                disabled={uploadingGallery || !form.id.trim() || form.galleryPhotos.length >= MAX_GALLERY_PHOTOS}
+                disabled={uploadingGallery || form.galleryPhotos.length >= MAX_GALLERY_PHOTOS}
                 title={!form.id.trim() ? "Isi ID Produk dulu" : "Pilih beberapa foto sekaligus (maks. 5 MB per foto)"}
-                onClick={() => galleryUploadRef.current?.click()}
+                onClick={() => {
+                  if (!form.id.trim()) {
+                    showToast("Harap isi ID Produk terlebih dahulu sebelum mengunggah foto.", "alert");
+                    return;
+                  }
+                  galleryUploadRef.current?.click();
+                }}
               >
                 {uploadingGallery ? "Mengunggah..." : "Tambah Foto Galeri"}
               </button>
