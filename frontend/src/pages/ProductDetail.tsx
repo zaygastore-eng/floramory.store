@@ -14,10 +14,12 @@ import {
 import { formatHarga, normalizeWhatsApp } from "@/lib/site";
 import { applyProductMeta } from "@/lib/seo";
 import {
+  FIXED_NUANSA_WARNA_OPTIONS,
   NUANSA_WARNA_OPTIONS,
   addReservationItem,
   clampQty,
   parseHargaAmount,
+  supportsInisialMonogram,
   type NuansaId,
 } from "@/lib/reservation";
 
@@ -132,20 +134,58 @@ export default function ProductDetail() {
     );
   }
 
-  // Galeri folio: gunakan foto tambahan dari Admin bila tersedia.
-  // Jika belum ada, tampilkan foto produk utama saja (tanpa duplikasi).
-  const gallerySources = (() => {
-    const extras = (product.gallery_photos || []).filter(url => Boolean(url && url.trim()));
-    const all = [product.foto_produk, ...extras].filter(url => Boolean(url && url.trim()));
-    return Array.from(new Set(all));
+  // Galeri folio: foto utama produk, foto varian per nuansa warna, lalu foto galeri tambahan.
+  const { galleryImages, nuansaImageIndexMap } = (() => {
+    const entries: { label: string; src: string }[] = [];
+    const seen = new Map<string, number>();
+    const nuansaMap: Partial<Record<NuansaId, number>> = {};
+
+    const addEntry = (label: string, url?: string): number | null => {
+      const clean = (url || "").trim();
+      if (!clean) return null;
+      const existingIndex = seen.get(clean);
+      if (existingIndex !== undefined) return existingIndex;
+      const idx = entries.length;
+      seen.set(clean, idx);
+      entries.push({ label, src: clean });
+      return idx;
+    };
+
+    addEntry("Studio Portrait", product.foto_produk);
+
+    for (const option of FIXED_NUANSA_WARNA_OPTIONS) {
+      const idx = addEntry(option.label, product.color_photos?.[option.id]);
+      if (idx !== null) {
+        nuansaMap[option.id] = idx;
+      }
+    }
+
+    for (const extraUrl of product.gallery_photos || []) {
+      addEntry(`Gallery View ${entries.length + 1}`, extraUrl);
+    }
+
+    if (entries.length === 0) {
+      entries.push({ label: "Studio Portrait", src: "" });
+    }
+
+    return { galleryImages: entries, nuansaImageIndexMap: nuansaMap };
   })();
-  const galleryImages = (gallerySources.length > 0 ? gallerySources : [""]).map((src, index) => ({
-    label: index === 0 ? "Studio Portrait" : `Gallery View ${index + 1}`,
-    src,
-  }));
 
   const selectedImage = galleryImages[activeImageIndex] || galleryImages[0];
   const hasMultipleImages = galleryImages.length > 1;
+  const allowInisial = supportsInisialMonogram(
+    product.kategori || product.bunga || product.nama_produk
+  );
+
+  const handleSelectNuansa = (nuansaId: NuansaId) => {
+    setSelectedNuansa(nuansaId);
+    if (nuansaId === "custom") {
+      setActiveImageIndex(0);
+      return;
+    }
+    const targetIdx = nuansaImageIndexMap[nuansaId];
+    setActiveImageIndex(targetIdx !== undefined ? targetIdx : 0);
+  };
 
   // Pre-order berada di halaman terpisah. Produk yang sudah dikonfigurasi
   // dimasukkan ke draft agar tetap terpilih saat halaman /pre-order dibuka.
@@ -169,7 +209,7 @@ export default function ProductDetail() {
       productId: product.id,
       qty,
       nuansa: selectedNuansa,
-      inisial,
+      inisial: allowInisial ? inisial : "",
     });
     navigate("/pre-order");
   };
@@ -356,10 +396,10 @@ export default function ProductDetail() {
                         role="radio"
                         aria-checked={isSelected}
                         className={`pdp-swatch${isSelected ? " is-selected" : ""}`}
-                        onClick={() => setSelectedNuansa(option.id)}
+                        onClick={() => handleSelectNuansa(option.id)}
                         title={option.detail}
                       >
-                        <span className="pdp-swatch-dot" style={{ backgroundColor: option.swatch }} aria-hidden="true">
+                        <span className="pdp-swatch-dot" style={{ background: option.swatch }} aria-hidden="true">
                           {isSelected && <span className="pdp-swatch-check">✓</span>}
                         </span>
                         <span className="pdp-swatch-label">{option.label}</span>
@@ -367,6 +407,11 @@ export default function ProductDetail() {
                     );
                   })}
                 </div>
+                {selectedNuansa === "custom" && (
+                  <p className="pdp-custom-nuansa-note">
+                    Nuansa warna custom dapat dibahas melalui catatan saat mengirim pre-order.
+                  </p>
+                )}
 
                 <div className="pdp-purchase-row">
                   <div>
@@ -394,21 +439,23 @@ export default function ProductDetail() {
                   </div>
                 </div>
 
-                <div className="pdp-purchase-row pdp-purchase-row--stack">
-                  <label className="pdp-config-label" htmlFor="pdp-inisial">
-                    Inisial monogram <span className="pdp-config-optional">(opsional)</span>
-                  </label>
-                  <input
-                    id="pdp-inisial"
-                    className="pdp-initial-input"
-                    type="text"
-                    maxLength={10}
-                    value={inisial}
-                    onChange={event => setInisial(event.target.value)}
-                    placeholder="Contoh: A, R, atau 5"
-                    autoComplete="off"
-                  />
-                </div>
+                {allowInisial && (
+                  <div className="pdp-purchase-row pdp-purchase-row--stack">
+                    <label className="pdp-config-label" htmlFor="pdp-inisial">
+                      Inisial monogram <span className="pdp-config-optional">(opsional)</span>
+                    </label>
+                    <input
+                      id="pdp-inisial"
+                      className="pdp-initial-input"
+                      type="text"
+                      maxLength={10}
+                      value={inisial}
+                      onChange={event => setInisial(event.target.value)}
+                      placeholder="Contoh: A, R, atau 5"
+                      autoComplete="off"
+                    />
+                  </div>
+                )}
 
                 <div className="pdp-subtotal" role="status" aria-live="polite">
                   <span>Subtotal {qty > 1 ? `(${qty} karya)` : ""}</span>

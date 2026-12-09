@@ -21,6 +21,8 @@ export interface CatalogProduct {
   harga: string;
   deskripsi: string;
   foto_produk: string;
+  gallery_photos?: string[];
+  color_photos?: Record<string, string>;
   bunga?: string;
   hoverImageUrl?: string;
   editionTag?: string;
@@ -349,7 +351,7 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-export type ProductImageField = "produk" | "qr" | `gallery-${string}`;
+export type ProductImageField = "produk" | "qr" | `gallery-${string}` | `nuansa-${string}`;
 
 // Unggah lewat edge function admin (sesi cookie, tanpa mengekspos token
 // user di browser). Mengembalikan URL public Supabase Storage yang akan
@@ -934,6 +936,7 @@ export interface ProductCategoryItem {
 export const DEFAULT_PRODUCT_CATEGORIES: ProductCategoryItem[] = [
   { id: "keychain", name: "Keychain" },
   { id: "bag_charm", name: "Bag Charm" },
+  { id: "gelang", name: "Gelang" },
 ];
 
 export async function fetchProductCategories(): Promise<ProductCategoryItem[]> {
@@ -1061,9 +1064,44 @@ function toStringArray(value: unknown): string[] {
     .filter((item) => item.length > 0);
 }
 
+const NUANSA_URL_REGEX = /\/nuansa-(crimson-romance|bridgerton-blue|classic-ivory)(?:-[^/.]+)?\.webp/i;
+
+function normalizeColorPhotos(
+  rawColorPhotos: unknown,
+  galleryPhotos: string[]
+): { colorPhotos: Record<string, string>; cleanGallery: string[] } {
+  const colorPhotos: Record<string, string> = {};
+  if (rawColorPhotos && typeof rawColorPhotos === "object" && !Array.isArray(rawColorPhotos)) {
+    for (const [key, val] of Object.entries(rawColorPhotos as Record<string, unknown>)) {
+      const url = String(val || "").trim();
+      if (key && url) colorPhotos[key] = url;
+    }
+  }
+
+  const cleanGallery: string[] = [];
+  for (const url of galleryPhotos) {
+    const match = NUANSA_URL_REGEX.exec(url);
+    if (match) {
+      const nuansaKey = match[1].toLowerCase();
+      if (!colorPhotos[nuansaKey]) {
+        colorPhotos[nuansaKey] = url;
+      }
+      continue;
+    }
+    cleanGallery.push(url);
+  }
+
+  return { colorPhotos, cleanGallery };
+}
+
 function normalizeProduct(obj: Partial<Product>): Product {
   const record = obj as Record<string, unknown>;
   const parsedDurasi = Number(obj.audio_durasi ?? record.audio_durasi ?? 0);
+  const rawGallery = toStringArray(obj.gallery_photos ?? record.gallery_photos);
+  const { colorPhotos, cleanGallery } = normalizeColorPhotos(
+    obj.color_photos ?? record.color_photos,
+    rawGallery
+  );
   return {
     id: String(obj.id || "").trim(),
     nama_produk: String(obj.nama_produk || "").trim(),
@@ -1084,7 +1122,8 @@ function normalizeProduct(obj: Partial<Product>): Product {
     vault_audio_message: String(obj.vault_audio_message || record.vault_audio_message || "").trim(),
     video_url: String(obj.video_url || record.video_url || "").trim(),
     foto_vault: String(obj.foto_vault || record.foto_vault || "").trim(),
-    gallery_photos: toStringArray(obj.gallery_photos ?? record.gallery_photos),
+    gallery_photos: cleanGallery,
+    color_photos: colorPhotos,
     vault_photos: toStringArray(obj.vault_photos ?? record.vault_photos),
     vault_photobooth_theme: String(obj.vault_photobooth_theme || record.vault_photobooth_theme || "").trim(),
     vault_photobooth_config:
@@ -1116,7 +1155,16 @@ function isMissingGalleryColumn(errorText: string): boolean {
   return /gallery_photos/i.test(errorText) && /(does not exist|schema cache|column)/i.test(errorText);
 }
 
-function productPayload(product: Product, status = product.status || "active", useLegacyTier = false) {
+function isMissingColorPhotosColumn(errorText: string): boolean {
+  return /color_photos/i.test(errorText) && /(does not exist|schema cache|column)/i.test(errorText);
+}
+
+function productPayload(
+  product: Product,
+  status = product.status || "active",
+  useLegacyTier = false,
+  options?: { omitColorPhotos?: boolean; omitGalleryPhotos?: boolean }
+) {
   const payload: Record<string, unknown> = {
     id: product.id.trim(),
     nama_produk: product.nama_produk.trim(),
@@ -1141,14 +1189,36 @@ function productPayload(product: Product, status = product.status || "active", u
     status,
   };
 
-  if (product.kategori) {
+  if (product.kategori !== undefined) {
     payload.kategori = product.kategori.trim();
+  }
+
+  const cleanColorPhotos: Record<string, string> = {};
+  if (product.color_photos) {
+    for (const [key, val] of Object.entries(product.color_photos)) {
+      const url = String(val || "").trim();
+      if (key && url) cleanColorPhotos[key] = url;
+    }
+  }
+
+  if (!options?.omitColorPhotos && product.color_photos !== undefined) {
+    payload.color_photos = cleanColorPhotos;
   }
 
   // Hanya kirim saat field tersedia agar update produk lama tidak
   // mengosongkan galeri yang sudah tersimpan.
-  if (Array.isArray(product.gallery_photos)) {
-    payload.gallery_photos = toStringArray(product.gallery_photos);
+  if (!options?.omitGalleryPhotos) {
+    if (options?.omitColorPhotos) {
+      // Fallback sebelum migrasi `color_photos` dijalankan: simpan URL varian warna
+      // (yang punya pola `/nuansa-<id>...webp`) ke `gallery_photos` (maks 4 item).
+      const colorUrls = Object.values(cleanColorPhotos);
+      const galleryUrls = Array.isArray(product.gallery_photos)
+        ? toStringArray(product.gallery_photos)
+        : [];
+      payload.gallery_photos = Array.from(new Set([...colorUrls, ...galleryUrls])).slice(0, 4);
+    } else if (Array.isArray(product.gallery_photos)) {
+      payload.gallery_photos = toStringArray(product.gallery_photos);
+    }
   }
 
   return payload;
@@ -1210,6 +1280,8 @@ function normalizePreOrder(obj: Partial<PreOrder> & Record<string, unknown>): Pr
 
 // Lightweight normalizer for catalog cards — only the public columns.
 function normalizeCatalogProduct(obj: Record<string, unknown>): CatalogProduct {
+  const rawGallery = toStringArray(obj.gallery_photos);
+  const { colorPhotos, cleanGallery } = normalizeColorPhotos(obj.color_photos, rawGallery);
   return {
     id: String(obj.id || "").trim(),
     nama_produk: String(obj.nama_produk || "").trim(),
@@ -1218,6 +1290,8 @@ function normalizeCatalogProduct(obj: Record<string, unknown>): CatalogProduct {
     harga: String(obj.harga || "").trim(),
     deskripsi: String(obj.deskripsi || "").trim(),
     foto_produk: String(obj.foto_produk || "").trim(),
+    gallery_photos: cleanGallery,
+    color_photos: colorPhotos,
     bunga: String(obj.bunga || "").trim(),
     is_catalog: Boolean(obj.is_catalog ?? true),
   };
@@ -1226,29 +1300,38 @@ function normalizeCatalogProduct(obj: Record<string, unknown>): CatalogProduct {
 // Public catalog query — only the columns needed for the card grid.
 // Heavy detail fields (pesan_personal, foto_qr, nama_pembeli, etc.) are
 // excluded here and only fetched on demand via fetchProductById.
-const CATALOG_SELECT =
-  "id,nama_produk,tier,harga,bunga,kategori,deskripsi,foto_produk,is_catalog";
+const CATALOG_SELECT_VARIANTS = [
+  "id,nama_produk,tier,harga,bunga,kategori,deskripsi,foto_produk,gallery_photos,color_photos,is_catalog",
+  "id,nama_produk,tier,harga,bunga,kategori,deskripsi,foto_produk,gallery_photos,is_catalog",
+  "id,nama_produk,tier,harga,bunga,kategori,deskripsi,foto_produk,is_catalog",
+];
 
-async function fetchCatalogFromSupabase(category?: CatalogCategory): Promise<CatalogProduct[] | null> {
+async function fetchCatalogFromSupabase(_category?: CatalogCategory): Promise<CatalogProduct[] | null> {
   if (!isSupabaseConfigured()) return null;
 
   const all: CatalogProduct[] = [];
+  let selectIndex = 0;
   try {
     for (let page = 0; page < PUBLIC_PRODUCTS_MAX_PAGES; page++) {
       const offset = page * PUBLIC_PRODUCTS_PAGE_SIZE;
-      const query = new URLSearchParams({
-        select: CATALOG_SELECT,
-        status: "eq.active",
-        is_catalog: "eq.true",
-        order: "created_at.desc",
-        limit: String(PUBLIC_PRODUCTS_PAGE_SIZE),
-        offset: String(offset),
-      });
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/products?${query}`,
-        { headers: supabaseHeaders() }
-      );
-      if (!res.ok) return null;
+      let res: Response | null = null;
+      while (selectIndex < CATALOG_SELECT_VARIANTS.length) {
+        const query = new URLSearchParams({
+          select: CATALOG_SELECT_VARIANTS[selectIndex],
+          status: "eq.active",
+          is_catalog: "eq.true",
+          order: "created_at.desc",
+          limit: String(PUBLIC_PRODUCTS_PAGE_SIZE),
+          offset: String(offset),
+        });
+        res = await fetch(
+          `${SUPABASE_URL}/rest/v1/products?${query}`,
+          { headers: supabaseHeaders() }
+        );
+        if (res.ok) break;
+        selectIndex += 1;
+      }
+      if (!res || !res.ok) return null;
       const data = await res.json();
       if (!Array.isArray(data)) return null;
       const rows = data
@@ -1291,7 +1374,7 @@ export async function fetchCatalogProducts(category?: CatalogCategory): Promise<
 // Kolom eksplisit (bukan select=*). created_at/updated_at terakhir
 // tidak diambil: tidak dipakai UI admin.
 const MANAGED_PRODUCTS_SELECT =
-  "id,nama_produk,tier,harga,bunga,deskripsi,bahan,ukuran,nama_pembeli,dari,pesan_personal,foto_produk,foto_qr,gallery_photos,audio_url,audio_durasi,video_url,foto_vault,vault_photos,vault_photobooth_theme,vault_photobooth_config,vault_letter_style,vault_moment,vault_moment_label,vault_skin,vault_hook_id,vault_pin_set,is_catalog,recipient_whatsapp,order_id,status,deleted_at";
+  "id,nama_produk,kategori,tier,harga,bunga,deskripsi,bahan,ukuran,nama_pembeli,dari,pesan_personal,foto_produk,foto_qr,gallery_photos,color_photos,audio_url,audio_durasi,video_url,foto_vault,vault_photos,vault_photobooth_theme,vault_photobooth_config,vault_letter_style,vault_moment,vault_moment_label,vault_skin,vault_hook_id,vault_pin_set,is_catalog,recipient_whatsapp,order_id,status,deleted_at";
 
 function invalidateProductCaches() {
   cachedCatalog = null;
@@ -1347,8 +1430,8 @@ export async function fetchProductById(id: string): Promise<Product | null> {
   if (!id || id.length > 120 || !isSupabaseConfigured()) return null;
   const normalizedId = id.trim().toUpperCase();
 
-  const baseSelect =
-    "id,nama_produk,tier,harga,bunga,deskripsi,bahan,ukuran,foto_produk,foto_qr";
+    const baseSelect =
+    "id,nama_produk,kategori,tier,harga,bunga,deskripsi,bahan,ukuran,foto_produk,foto_qr";
   const urlFor = (select: string) =>
     `${SUPABASE_URL}/rest/v1/products?id=eq.${encodeURIComponent(normalizedId)}&status=eq.active&select=${select},is_catalog,status&limit=1`;
 
@@ -1356,8 +1439,11 @@ export async function fetchProductById(id: string): Promise<Product | null> {
     // Kolom aman untuk publik. Isi Memory Vault (surat, foto, audio,
     // video, nama penerima, nomor WA penerima) tidak lagi dapat dibaca
     // lewat PostgREST — gunakan fetchVaultPreview/openVault.
-    let res = await fetch(urlFor(`${baseSelect},gallery_photos`), { headers: supabaseHeaders() });
-    // Sebelum migrasi `gallery_photos` dijalankan, fallback ke kolom lama
+    let res = await fetch(urlFor(`${baseSelect},gallery_photos,color_photos`), { headers: supabaseHeaders() });
+    if (!res.ok) {
+      res = await fetch(urlFor(`${baseSelect},gallery_photos`), { headers: supabaseHeaders() });
+    }
+    // Sebelum migrasi `gallery_photos` / `color_photos` dijalankan, fallback ke kolom lama
     // agar halaman detail tetap tampil.
     if (!res.ok) {
       res = await fetch(urlFor(baseSelect), { headers: supabaseHeaders() });
@@ -1401,34 +1487,36 @@ export async function createProduct(product: Product): Promise<Product> {
     throw new Error("Simpan produk hanya tersedia saat Supabase aktif");
   }
 
-  try {
-    const data = await adminRequest("POST", "/rest/v1/products", {
-      prefer: "return=representation",
-      body: productPayload(product, "active"),
-    });
-    invalidateProductCaches();
-    return normalizeProduct(Array.isArray(data) ? data[0] : data);
-  } catch (error) {
-    const errorText = error instanceof Error ? error.message : "";
-    if (isTierConstraintError(errorText)) {
-      const retry = await adminRequest("POST", "/rest/v1/products", {
+  let useLegacyTier = false;
+  let omitColorPhotos = false;
+  let omitGalleryPhotos = false;
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const data = await adminRequest("POST", "/rest/v1/products", {
         prefer: "return=representation",
-        body: productPayload(product, "active", true),
+        body: productPayload(product, "active", useLegacyTier, { omitColorPhotos, omitGalleryPhotos }),
       });
       invalidateProductCaches();
-      return normalizeProduct(Array.isArray(retry) ? retry[0] : retry);
+      return normalizeProduct(Array.isArray(data) ? data[0] : data);
+    } catch (error) {
+      const errorText = error instanceof Error ? error.message : "";
+      if (!useLegacyTier && isTierConstraintError(errorText)) {
+        useLegacyTier = true;
+        continue;
+      }
+      if (!omitColorPhotos && isMissingColorPhotosColumn(errorText)) {
+        omitColorPhotos = true;
+        continue;
+      }
+      if (!omitGalleryPhotos && isMissingGalleryColumn(errorText)) {
+        omitGalleryPhotos = true;
+        continue;
+      }
+      throw error;
     }
-    if (isMissingGalleryColumn(errorText)) {
-      // Kolom galeri belum ada (migrasi belum dijalankan): simpan tanpa galeri.
-      const retry = await adminRequest("POST", "/rest/v1/products", {
-        prefer: "return=representation",
-        body: productPayload({ ...product, gallery_photos: undefined }, "active"),
-      });
-      invalidateProductCaches();
-      return normalizeProduct(Array.isArray(retry) ? retry[0] : retry);
-    }
-    throw error;
   }
+  throw new Error("Gagal menyimpan produk");
 }
 
 export async function updateProduct(id: string, product: Product): Promise<Product> {
@@ -1436,51 +1524,45 @@ export async function updateProduct(id: string, product: Product): Promise<Produ
     throw new Error("Update produk hanya tersedia saat Supabase aktif");
   }
 
-  const body = {
-    ...productPayload(product, product.status || "active"),
-    id,
-    updated_at: new Date().toISOString(),
-  };
+  let useLegacyTier = false;
+  let omitColorPhotos = false;
+  let omitGalleryPhotos = false;
 
-  try {
-    const data = await adminRequest("PATCH", "/rest/v1/products", {
-      query: `id=eq.${encodeURIComponent(id)}`,
-      prefer: "return=representation",
-      body,
-    });
-    invalidateProductCaches();
-    return normalizeProduct(Array.isArray(data) ? data[0] : data);
-  } catch (error) {
-    const errorText = error instanceof Error ? error.message : "";
-    if (isTierConstraintError(errorText)) {
-      const retry = await adminRequest("PATCH", "/rest/v1/products", {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const body = {
+      ...productPayload(product, product.status || "active", useLegacyTier, {
+        omitColorPhotos,
+        omitGalleryPhotos,
+      }),
+      id,
+      updated_at: new Date().toISOString(),
+    };
+    try {
+      const data = await adminRequest("PATCH", "/rest/v1/products", {
         query: `id=eq.${encodeURIComponent(id)}`,
         prefer: "return=representation",
-        body: {
-          ...productPayload(product, product.status || "active", true),
-          id,
-          updated_at: new Date().toISOString(),
-        },
+        body,
       });
       invalidateProductCaches();
-      return normalizeProduct(Array.isArray(retry) ? retry[0] : retry);
+      return normalizeProduct(Array.isArray(data) ? data[0] : data);
+    } catch (error) {
+      const errorText = error instanceof Error ? error.message : "";
+      if (!useLegacyTier && isTierConstraintError(errorText)) {
+        useLegacyTier = true;
+        continue;
+      }
+      if (!omitColorPhotos && isMissingColorPhotosColumn(errorText)) {
+        omitColorPhotos = true;
+        continue;
+      }
+      if (!omitGalleryPhotos && isMissingGalleryColumn(errorText)) {
+        omitGalleryPhotos = true;
+        continue;
+      }
+      throw error;
     }
-    if (isMissingGalleryColumn(errorText)) {
-      // Kolom galeri belum ada (migrasi belum dijalankan): simpan tanpa galeri.
-      const retry = await adminRequest("PATCH", "/rest/v1/products", {
-        query: `id=eq.${encodeURIComponent(id)}`,
-        prefer: "return=representation",
-        body: {
-          ...productPayload({ ...product, gallery_photos: undefined }, product.status || "active"),
-          id,
-          updated_at: new Date().toISOString(),
-        },
-      });
-      invalidateProductCaches();
-      return normalizeProduct(Array.isArray(retry) ? retry[0] : retry);
-    }
-    throw error;
   }
+  throw new Error("Gagal memperbarui produk");
 }
 
 function extractStoragePath(url: string): string | null {

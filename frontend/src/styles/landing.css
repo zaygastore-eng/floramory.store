@@ -773,15 +773,6 @@
   object-fit: cover;
 }
 
-.landing-v2 .lp-products .product-img::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  background: url("/landing/ornate-card-mat-warm.webp") center / 100% 100% no-repeat;
-  pointer-events: none;
-}
-
 .landing-v2 .lp-products .product-badge,
 .landing-v2 .lp-products .product-qr-badge,
 .landing-v2 .lp-products .product-desc,

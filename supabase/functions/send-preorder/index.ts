@@ -67,7 +67,7 @@ const MAX_LENGTH: Record<string, number> = {
   inisial: 10,
 };
 
-const ALLOWED_NUANSA = new Set(["crimson-romance", "bridgerton-blue", "classic-ivory"]);
+const ALLOWED_NUANSA = new Set(["crimson-romance", "bridgerton-blue", "classic-ivory", "custom"]);
 
 const BOT_USER_AGENTS =
   /bot|crawler|spider|curl|wget|libwww|python|node|axios|go-http|java\/|okhttp|postman|http-client|phantomjs|headless|selenium|puppeteer|scrapy|nuclei/i;
@@ -426,8 +426,12 @@ Deno.serve(async (req: Request) => {
 
   for (const item of pricedItems) {
     const nuansaLabel = item.nuansa;
-    const customRequestSummary =
-      `Inisial: ${item.inisial} | Nuansa: ${nuansaLabel} | VIP Waiting List: ${isVip ? "Ya (Klaim Early-Bird Privilege)" : "Belum Terdaftar"}`;
+    const summaryParts = [
+      item.inisial ? `Inisial: ${item.inisial}` : null,
+      `Nuansa: ${nuansaLabel}`,
+      `VIP Waiting List: ${isVip ? "Ya (Klaim Early-Bird Privilege)" : "Belum Terdaftar"}`,
+    ].filter(Boolean);
+    const customRequestSummary = summaryParts.join(" | ");
 
     for (let copy = 0; copy < item.qty; copy += 1) {
       unitIndex += 1;
@@ -528,7 +532,8 @@ Deno.serve(async (req: Request) => {
   const itemLines = pricedItems
     .map((item, index) => {
       const label = item.qty > 1 ? `${item.qty}× ${item.product_name}` : item.product_name;
-      return `${index + 1}. ${label} — ${item.nuansa} (${item.inisial}) = Rp ${item.lineAmount.toLocaleString("id-ID")}`;
+      const initialPart = item.inisial ? ` (${item.inisial})` : "";
+      return `${index + 1}. ${label} — ${item.nuansa}${initialPart} = Rp ${item.lineAmount.toLocaleString("id-ID")}`;
     })
     .join("\n");
 

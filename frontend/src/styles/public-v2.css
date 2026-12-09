@@ -210,16 +210,6 @@
   display: none;
 }
 
-.public-v2 .shop-card .product-img::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  background: url("/landing/ornate-card-mat-warm.webp") center / 100% 100% no-repeat;
-  filter: none;
-  pointer-events: none;
-}
-
 .public-v2 .shop-card .product-badge,
 .public-v2 .shop-card .product-qr-icon {
   display: none;

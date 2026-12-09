@@ -7,6 +7,7 @@ import ProductImage from "@/components/ProductImage";
 import ProductSpecimen from "@/components/ProductSpecimen";
 import OrderStickyBar from "@/components/OrderStickyBar";
 import {
+  DEFAULT_PRODUCT_CATEGORIES,
   fetchCatalogProducts,
   fetchProductCategories,
   fetchProductDetailById,
@@ -203,10 +204,7 @@ export default function ShopAll() {
                     >
                       Semua Koleksi
                     </button>
-                    {(categories.length > 0 ? categories : [
-                      { id: "keychain", name: "Keychain" },
-                      { id: "bag_charm", name: "Bag Charm" }
-                    ]).map(cat => {
+                    {(categories.length > 0 ? categories : DEFAULT_PRODUCT_CATEGORIES).map(cat => {
                       const isSelected = selectedCategory.toLowerCase() === cat.name.toLowerCase();
                       return (
                         <button

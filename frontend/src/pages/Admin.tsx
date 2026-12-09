@@ -33,7 +33,6 @@ import {
   notifyDpConfirmed,
   revealVaultPin,
   restoreProduct,
-  setAdminProductPin,
   signInAdmin,
   signOutAdmin,
   statusAdminSession,
@@ -56,6 +55,7 @@ import { isSupabaseStorageUrl, productImageUrl, validateImageUrl } from "@/lib/i
 import { formatHarga, normalizeWhatsApp, PRODUCTION_SITE_URL } from "@/lib/site";
 import { homeContent } from "@/content/homeContent";
 import { getVaultHook, getVaultMoment, getVaultSkin, vaultMomentLabel } from "@/lib/vaultDesign";
+import { FIXED_NUANSA_WARNA_OPTIONS, type FixedNuansaId } from "@/lib/reservation";
 import qrCardTemplateUrl from "@/assets/vault/qr-card-template.png";
 import pinCardTemplateUrl from "@/assets/vault/pin-card-template.png";
 
@@ -118,6 +118,7 @@ interface FormState {
   dari: string;
   pesan: string;
   fotoProduk: string;
+  colorPhotos: Record<string, string>;
   galleryPhotos: string[];
   audioUrl: string;
   audioDurasi: number;
@@ -129,9 +130,15 @@ interface FormState {
 
 const MAX_GALLERY_PHOTOS = 4;
 
+function generateCatalogProductId(): string {
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  const time = Date.now().toString(36).slice(-4).toUpperCase();
+  return `CAT-${time}${rand}`;
+}
+
 const EMPTY: FormState = {
   id: "",
-  tier: "",
+  tier: "classic",
   kategori: "",
   nama: "",
   harga: "",
@@ -145,19 +152,20 @@ const EMPTY: FormState = {
   dari: "",
   pesan: "",
   fotoProduk: "",
+  colorPhotos: {},
   galleryPhotos: [],
   audioUrl: "",
   audioDurasi: 0,
   videoUrl: "",
   fotoVault: "",
   vaultPin: "",
-  isCatalog: false,
+  isCatalog: true,
 };
 
 function productToForm(product: Product): FormState {
   return {
     id: product.id,
-    tier: product.tier,
+    tier: product.tier || "classic",
     kategori: product.kategori || product.bunga || "",
     nama: product.nama_produk,
     harga: product.harga,
@@ -171,6 +179,7 @@ function productToForm(product: Product): FormState {
     dari: product.dari,
     pesan: product.pesan_personal,
     fotoProduk: product.foto_produk,
+    colorPhotos: { ...(product.color_photos || {}) },
     galleryPhotos: product.gallery_photos || [],
     audioUrl: product.audio_url || "",
     audioDurasi: product.audio_durasi || 0,
@@ -178,7 +187,7 @@ function productToForm(product: Product): FormState {
     fotoVault: product.foto_vault || "",
     // PIN tersimpan tidak pernah dikirim ke browser admin.
     vaultPin: "",
-    isCatalog: Boolean(product.is_catalog),
+    isCatalog: true,
   };
 }
 
@@ -411,9 +420,9 @@ export default function Admin() {
   const [heroConfig, setHeroConfig] = useState<HeroConfig>(defaultHeroConfig);
   const [savingHeroConfig, setSavingHeroConfig] = useState(false);
   const [uploadingHeroImage, setUploadingHeroImage] = useState(false);
-  const [form, setForm] = useState<FormState>(EMPTY);
-  const [generatedUrl, setGeneratedUrl] = useState("");
-  const [qrVisible, setQrVisible] = useState(false);
+  const [form, setForm] = useState<FormState>(() => ({ ...EMPTY, id: generateCatalogProductId() }));
+  const [inlineCatOpen, setInlineCatOpen] = useState(false);
+  const [inlineCatName, setInlineCatName] = useState("");
   const [orderQrDownloadTarget, setOrderQrDownloadTarget] = useState<{
     url: string;
     id: string;
@@ -421,6 +430,7 @@ export default function Admin() {
   const [downloadingPinId, setDownloadingPinId] = useState("");
   const [savingProduct, setSavingProduct] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadingColorId, setUploadingColorId] = useState<string>("");
   const [uploadingGallery, setUploadingGallery] = useState(false);
   const [managedProducts, setManagedProducts] = useState<Product[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
@@ -445,9 +455,9 @@ export default function Admin() {
   const [toastVisible, setToastVisible] = useState(false);
   const [toastLevel, setToastLevel] = useState<"info" | "success" | "alert">("info");
   const [realtimeConnected, setRealtimeConnected] = useState(false);
-  const qrRef = useRef<HTMLDivElement>(null);
   const orderQrRef = useRef<HTMLDivElement>(null);
   const produkUploadRef = useRef<HTMLInputElement>(null);
+  const colorUploadRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const galleryUploadRef = useRef<HTMLInputElement>(null);
   const heroUploadRef = useRef<HTMLInputElement>(null);
   const wasMobileViewport = useRef(window.innerWidth < 768);
@@ -803,56 +813,76 @@ export default function Admin() {
     showToast(`Base URL diset ke host lokal (${local})`, "alert");
   };
 
-  const getPreviewUrl = () => {
-    const rawBase = (localStorage.getItem(BASE_URL_KEY) || baseUrl || PRODUCTION_SITE_URL).trim();
-    const b = rawBase.replace(/\/+$/, "");
-    const productId = form.id.trim();
-    if (!productId || !b) return null;
-    const qrTargetUrl = `${b}/produk?id=${encodeURIComponent(productId)}`;
-    return qrTargetUrl;
-  };
-
   const productFromForm = (): Product => {
     const existing = editingId ? managedProducts.find(p => p.id === editingId) : null;
     const cat = form.kategori.trim();
+    const productId = (form.id.trim() || generateCatalogProductId()).toUpperCase();
     return {
-      id: form.id.trim().toUpperCase(),
-      nama_produk: form.nama,
-      tier: form.tier,
+      id: productId,
+      nama_produk: form.nama.trim(),
+      tier: form.tier || existing?.tier || "classic",
       kategori: cat,
-      harga: form.harga,
-      bunga: form.bunga || cat,
-      deskripsi: form.deskripsi,
-      bahan: form.bahan,
-      ukuran: form.ukuran,
-      nama_pembeli: form.isCatalog ? "" : form.namaPembeli,
-      recipient_whatsapp: form.isCatalog ? "" : form.recipientWhatsapp.trim(),
-      order_id: form.isCatalog ? null : (form.orderId || null),
-      dari: form.isCatalog ? "" : form.dari,
-      pesan_personal: form.isCatalog ? "" : form.pesan,
-      foto_produk: form.fotoProduk,
-      gallery_photos: form.isCatalog ? form.galleryPhotos : (existing?.gallery_photos || []),
+      harga: form.harga.trim(),
+      bunga: cat || form.bunga || existing?.bunga || "",
+      deskripsi: form.deskripsi.trim(),
+      bahan: form.bahan || existing?.bahan || "",
+      ukuran: form.ukuran || existing?.ukuran || "",
+      nama_pembeli: "",
+      recipient_whatsapp: "",
+      order_id: null,
+      dari: "",
+      pesan_personal: "",
+      foto_produk: form.fotoProduk.trim(),
+      color_photos: form.colorPhotos,
+      gallery_photos: form.galleryPhotos,
       foto_qr: "",
-      audio_url: form.isCatalog ? "" : form.audioUrl.trim(),
-      audio_durasi: form.isCatalog ? 0 : (form.audioDurasi || existing?.audio_durasi || 0),
-      video_url: form.isCatalog ? "" : form.videoUrl.trim(),
-      foto_vault: form.isCatalog ? "" : form.fotoVault.trim(),
-      is_catalog: form.isCatalog,
+      audio_url: "",
+      audio_durasi: 0,
+      video_url: "",
+      foto_vault: "",
+      is_catalog: true,
     };
   };
 
-  const saveProductAndGenerateQR = async () => {
-    if (!form.id.trim() || (!form.isCatalog && !baseUrl.trim())) {
-      showToast(form.isCatalog ? "Isi ID Produk terlebih dahulu" : "Isi ID Produk dan Base URL terlebih dahulu");
+  const handleAddInlineCategory = async () => {
+    const name = inlineCatName.trim();
+    if (!name || savingCategories) return;
+    const existing = categories.find(c => c.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      setForm(f => ({ ...f, kategori: existing.name }));
+      setInlineCatOpen(false);
+      setInlineCatName("");
+      showToast(`Kategori "${existing.name}" dipilih`);
       return;
     }
-    if (!form.nama.trim() || !form.tier.trim() || !form.harga.trim()) {
-      showToast("Lengkapi nama produk, tier, dan harga");
+    const newCat: ProductCategoryItem = {
+      id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `cat-${Date.now()}`,
+      name,
+    };
+    const updated = [...categories, newCat];
+    setCategories(updated);
+    setForm(f => ({ ...f, kategori: newCat.name }));
+    setInlineCatName("");
+    setInlineCatOpen(false);
+    setSavingCategories(true);
+    try {
+      await updateProductCategories(updated);
+      showToast(`Kategori "${name}" ditambahkan`, "success");
+    } catch {
+      showToast("Gagal menyimpan kategori ke database", "alert");
+    } finally {
+      setSavingCategories(false);
+    }
+  };
+
+  const saveProduct = async () => {
+    if (!form.nama.trim() || !form.harga.trim()) {
+      showToast("Lengkapi judul produk dan harga terlebih dahulu");
       return;
     }
 
     // Validasi URL foto produk manual (opsional namun harus http/https kala diisi).
-    const fotoProdukError = form.isCatalog ? validateImageUrl(form.fotoProduk) : null;
+    const fotoProdukError = validateImageUrl(form.fotoProduk);
     if (fotoProdukError) {
       showToast(fotoProdukError);
       return;
@@ -860,55 +890,48 @@ export default function Admin() {
 
     setSavingProduct(true);
     try {
-      const productId = form.id.trim().toUpperCase();
       const payload = productFromForm();
       if (editingId) await updateProduct(editingId, payload);
       else await createProduct(payload);
 
-      // PIN baru dibuat lewat RPC agar plaintext tidak pernah dikirim
-      // lewat REST atau disimpan sebagai kolom biasa.
-      const newPin = form.vaultPin.trim();
-      if (!form.isCatalog && /^\d{6}$/.test(newPin)) {
-        await setAdminProductPin(productId, newPin);
-      }
-
       await loadProducts();
-      if (!form.isCatalog) {
-        const url = getPreviewUrl();
-        if (url) {
-          setGeneratedUrl(url);
-          setQrVisible(true);
-        }
+      showToast(editingId ? "Produk katalog diperbarui" : "Produk ditambahkan ke katalog", "success");
+      if (!editingId) {
+        resetForm();
       }
-      showToast(editingId ? "Produk diperbarui" : "Produk tersimpan");
+      setProductFormOpen(false);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Gagal menyimpan produk");
+      showToast(error instanceof Error ? error.message : "Gagal menyimpan produk", "alert");
     } finally {
       setSavingProduct(false);
     }
   };
 
   const resetForm = () => {
-    setForm(EMPTY);
+    setForm({ ...EMPTY, id: generateCatalogProductId() });
     setEditingId("");
-    setQrVisible(false);
-    setGeneratedUrl("");
+    setInlineCatOpen(false);
+    setInlineCatName("");
   };
 
   // Unggah foto produk: dikompresi & di-resize ke WebP di browser (maks 5 MB),
   // lalu dikirim lewat sesi admin (cookie) ke Supabase Storage.
   // URL Storage yang dihasilkan otomatis di-optimasi CDN saat ditampilkan.
+  const ensureFormProductId = (): string => {
+    const existing = form.id.trim();
+    if (existing) return existing;
+    const generated = generateCatalogProductId();
+    setForm(f => ({ ...f, id: generated }));
+    return generated;
+  };
+
   const handleImageUpload = async (file: File) => {
     if (uploadingImage) return;
-    const trimmedId = form.id.trim();
-    if (!trimmedId) {
-      showToast("Harap isi ID Produk terlebih dahulu sebelum mengunggah foto.", "alert");
-      return;
-    }
+    const productId = ensureFormProductId();
 
     setUploadingImage(true);
     try {
-      const url = await uploadProductImage(trimmedId, "produk", file);
+      const url = await uploadProductImage(productId, "produk", file);
       setForm(f => ({ ...f, fotoProduk: url }));
       showToast("Foto produk terunggah (WebP, otomatis dioptimasi)");
     } catch (error) {
@@ -918,13 +941,37 @@ export default function Admin() {
     }
   };
 
+  const handleColorPhotoUpload = async (nuansaId: FixedNuansaId, file: File) => {
+    if (uploadingColorId) return;
+    const productId = ensureFormProductId();
+
+    setUploadingColorId(nuansaId);
+    try {
+      const slot = `nuansa-${nuansaId}-${Date.now()}` as const;
+      const url = await uploadProductImage(productId, slot, file);
+      setForm(f => ({
+        ...f,
+        colorPhotos: { ...f.colorPhotos, [nuansaId]: url },
+      }));
+      showToast("Foto nuansa warna terunggah", "success");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Gagal mengunggah foto warna", "alert");
+    } finally {
+      setUploadingColorId("");
+    }
+  };
+
+  const removeColorPhoto = (nuansaId: FixedNuansaId) => {
+    setForm(f => {
+      const next = { ...f.colorPhotos };
+      delete next[nuansaId];
+      return { ...f, colorPhotos: next };
+    });
+  };
+
   const handleGalleryUpload = async (files: FileList) => {
     if (uploadingGallery) return;
-    const trimmedId = form.id.trim();
-    if (!trimmedId) {
-      showToast("Harap isi ID Produk terlebih dahulu sebelum mengunggah foto.", "alert");
-      return;
-    }
+    const productId = ensureFormProductId();
 
     const slotsLeft = MAX_GALLERY_PHOTOS - form.galleryPhotos.length;
     if (slotsLeft <= 0) {
@@ -940,7 +987,7 @@ export default function Admin() {
       const urls: string[] = [];
       for (let i = 0; i < selected.length; i++) {
         const slot = `gallery-${Date.now()}-${i}` as const;
-        const url = await uploadProductImage(trimmedId, slot, selected[i]);
+        const url = await uploadProductImage(productId, slot, selected[i]);
         urls.push(url);
       }
       setForm(f => ({
@@ -991,11 +1038,11 @@ export default function Admin() {
   const editProduct = (product: Product) => {
     setForm(productToForm(product));
     setEditingId(product.id);
+    setInlineCatOpen(false);
+    setInlineCatName("");
     setProductFormOpen(true);
     setActiveTab("produk");
-    setQrVisible(false);
-    setGeneratedUrl("");
-    showToast(`Mode edit: ${product.id}`);
+    showToast(`Mode edit: ${product.nama_produk || product.id}`);
   };
 
   const handleArchiveProduct = async (product: Product) => {
@@ -1110,11 +1157,6 @@ export default function Admin() {
     setAuthed(false);
   };
 
-  const copyUrl = () => {
-    if (!generatedUrl) return;
-    navigator.clipboard.writeText(generatedUrl).then(() => showToast("URL disalin ke clipboard"));
-  };
-
   const buildQrPrintCanvas = (
     canvas: HTMLCanvasElement,
     serial: string
@@ -1185,15 +1227,6 @@ export default function Admin() {
     link.href = printCanvas.toDataURL("image/png");
     link.click();
     showToast("QR Code resolusi cetak (1200×1500) berhasil didownload", "success");
-  };
-
-  const downloadQR = () => {
-    const canvas = qrRef.current?.querySelector("canvas");
-    if (!canvas) {
-      showToast("Gagal download, canvas tidak tersedia");
-      return;
-    }
-    downloadQrCanvas(canvas, form.id.trim() || "new");
   };
 
   const orderQrId = (order: PreOrder) => {
@@ -1345,7 +1378,6 @@ export default function Admin() {
     ...option,
     count: activeProducts.filter(product => product.tier === option.value).length,
   }));
-  const previewUrl = getPreviewUrl();
   const financialTransactions = useMemo(() => preOrders
     .filter(order => isDpReceivedStatus(order.status))
     .map(order => {
@@ -1429,351 +1461,286 @@ export default function Admin() {
         ← Kembali ke Daftar Produk
       </button>
       <div className="admin-panel-card admin-product-form-card">
-      <div className="admin-panel-head">
-        <div>
-          <h2>Informasi Produk</h2>
-          <p>{editingId ? `Edit data produk ${form.id}.` : "Pilih tipe dan lengkapi detail produk."}</p>
-        </div>
-        {editingId && <span className="admin-pill">Edit #{editingId}</span>}
-      </div>
-
-      <div className="admin-form-group" style={{ marginBottom: "1.25rem" }}>
-        <label className="admin-form-label">Tipe Produk / Entitas</label>
-        <div className="admin-type-pills">
-          <button
-            type="button"
-            className={`admin-type-pill${form.isCatalog ? " active" : ""}`}
-            onClick={() => { setForm(f => ({ ...f, isCatalog: true })); setQrVisible(false); setGeneratedUrl(""); }}
-          >
-            🛍️ Katalog Toko Publik
-          </button>
-          <button
-            type="button"
-            className={`admin-type-pill${!form.isCatalog ? " active" : ""}`}
-            onClick={() => setForm(f => ({ ...f, isCatalog: false }))}
-          >
-            💌 Pesanan Khusus (Vault QR)
-          </button>
-        </div>
-        <p className="form-hint" style={{ marginTop: "6px" }}>
-          {form.isCatalog
-            ? "Produk ini akan tampil di etalase homepage publik (tanpa data pribadi/pesan kenangan)."
-            : "Pesanan kado fisik privat: hanya dapat diakses lewat scan QR fisik atau admin, tidak bocor ke etalase publik."}
-        </p>
-      </div>
-
-      <div className="admin-form-row">
-        <div className="admin-form-group">
-          <label className="admin-form-label">ID Produk <span className="required-star">*</span></label>
-          <input className="admin-form-input" type="text" placeholder="Contoh: ROSA-001"
-            value={form.id} disabled={Boolean(editingId)} onChange={e => setForm(f => ({ ...f, id: e.target.value.toUpperCase() }))} />
-          <p className="form-hint">{editingId ? "ID dikunci saat edit agar QR lama tetap valid." : "Kode unik per produk."}</p>
-        </div>
-        <div className="admin-form-group">
-          <label className="admin-form-label">Kategori Produk</label>
-          <select
-            className="admin-form-select"
-            value={form.kategori}
-            onChange={e => setForm(f => ({ ...f, kategori: e.target.value, bunga: f.bunga || e.target.value }))}
-          >
-            <option value="">— Pilih Kategori Produk —</option>
-            {categories.map(c => (
-              <option key={c.id} value={c.name}>{c.name}</option>
-            ))}
-          </select>
-          <p className="form-hint">Atur daftar kategori di tab <strong>Pengaturan</strong>.</p>
-        </div>
-      </div>
-
-      <div className="admin-form-row">
-        <div className="admin-form-group">
-          <label className="admin-form-label">Lini Produk <span className="required-star">*</span></label>
-          <select className="admin-form-select" value={form.tier} onChange={e => setForm(f => ({ ...f, tier: e.target.value }))}>
-            <option value="">Pilih tier</option>
-            {TIER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </div>
-        <div className="admin-form-group">
-          <label className="admin-form-label">Harga <span className="required-star">*</span></label>
-          <input className="admin-form-input" type="text" placeholder="Contoh: Rp55.000"
-            value={form.harga} onChange={e => setForm(f => ({ ...f, harga: e.target.value }))} />
-        </div>
-      </div>
-
-      <div className="admin-form-group">
-        <label className="admin-form-label">Nama Produk <span className="required-star">*</span></label>
-        <input className="admin-form-input" type="text" placeholder="Contoh: Cincin Mawar Rosa Eternal"
-          value={form.nama} onChange={e => setForm(f => ({ ...f, nama: e.target.value }))} />
-      </div>
-
-      <div className="admin-form-group">
-        <label className="admin-form-label">Deskripsi Produk</label>
-        <textarea className="admin-form-textarea" placeholder="Ceritakan tentang produk ini..."
-          value={form.deskripsi} onChange={e => setForm(f => ({ ...f, deskripsi: e.target.value }))} />
-      </div>
-
-      <div className="admin-form-group">
-        <label className="admin-form-label">Jenis Bunga</label>
-        <input className="admin-form-input" type="text" placeholder="Contoh: Melati"
-          value={form.bunga} onChange={e => setForm(f => ({ ...f, bunga: e.target.value }))} />
-      </div>
-
-      <div className="admin-form-row">
-        <div className="admin-form-group">
-          <label className="admin-form-label">Bahan</label>
-          <input className="admin-form-input" type="text" placeholder="Epoxy resin + stainless steel"
-            value={form.bahan} onChange={e => setForm(f => ({ ...f, bahan: e.target.value }))} />
-        </div>
-        <div className="admin-form-group">
-          <label className="admin-form-label">Ukuran</label>
-          <input className="admin-form-input" type="text" placeholder="Diameter 17mm"
-            value={form.ukuran} onChange={e => setForm(f => ({ ...f, ukuran: e.target.value }))} />
-        </div>
-      </div>
-
-      </div>
-
-      {!form.isCatalog && (
-        <div className="admin-panel-card admin-product-form-card">
-          <div className="admin-panel-head">
-            <div>
-              <h2>Lampiran Memory Vault</h2>
-              <p>Isi pesan personal dan media kenangan yang tampil saat QR fisik dipindai.</p>
-            </div>
+        <div className="admin-panel-head">
+          <div>
+            <h2>Informasi Produk Katalog</h2>
+            <p>{editingId ? `Perbarui detail produk ${form.nama || form.id}.` : "Lengkapi judul, harga, kategori, dan deskripsi produk katalog."}</p>
           </div>
+          {editingId && <span className="admin-pill">Edit #{editingId}</span>}
+        </div>
+
+        <div className="admin-form-group">
+          <label className="admin-form-label" htmlFor="catalog-title">
+            Judul Produk <span className="required-star">*</span>
+          </label>
+          <input
+            id="catalog-title"
+            className="admin-form-input"
+            type="text"
+            placeholder="Contoh: Keychain Mawar Rosa Eternal"
+            value={form.nama}
+            onChange={e => setForm(f => ({ ...f, nama: e.target.value }))}
+          />
+        </div>
+
+        <div className="admin-form-row">
           <div className="admin-form-group">
-            <label className="admin-form-label" htmlFor="vault-pin">PIN Kartu Fisik (6 Digit)</label>
-            <div className="admin-upload-row">
-              <input
-                id="vault-pin"
-                className="admin-form-input"
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="Contoh: 749201"
-                value={form.vaultPin}
-                disabled={Boolean(editingId && managedProducts.find(p => p.id === editingId)?.vault_pin_set)}
-                onChange={event => setForm(f => ({
-                  ...f,
-                  vaultPin: event.target.value.replace(/\D/g, "").slice(0, 6),
-                }))}
-                style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", letterSpacing: "0.12em" }}
-              />
+            <label className="admin-form-label" htmlFor="catalog-price">
+              Harga <span className="required-star">*</span>
+            </label>
+            <input
+              id="catalog-price"
+              className="admin-form-input"
+              type="text"
+              placeholder="Contoh: Rp55.000"
+              value={form.harga}
+              onChange={e => setForm(f => ({ ...f, harga: e.target.value }))}
+            />
+          </div>
+
+          <div className="admin-form-group">
+            <label className="admin-form-label" htmlFor="catalog-category">Kategori Produk</label>
+            <div className="admin-category-select-row">
+              <select
+                id="catalog-category"
+                className="admin-form-select"
+                value={form.kategori}
+                onChange={e => setForm(f => ({ ...f, kategori: e.target.value, bunga: e.target.value }))}
+              >
+                <option value="">— Pilih Kategori —</option>
+                {categories.map(c => (
+                  <option key={c.id} value={c.name}>{c.name}</option>
+                ))}
+                {form.kategori && !categories.some(c => c.name.toLowerCase() === form.kategori.toLowerCase()) && (
+                  <option value={form.kategori}>{form.kategori}</option>
+                )}
+              </select>
               <button
                 type="button"
                 className="admin-outline-btn"
-                disabled={Boolean(editingId && managedProducts.find(p => p.id === editingId)?.vault_pin_set)}
-                onClick={() => setForm(f => ({
-                  ...f,
-                  vaultPin: String(Math.floor(100000 + Math.random() * 900000)),
-                }))}
+                onClick={() => setInlineCatOpen(prev => !prev)}
               >
-                Acak PIN
+                {inlineCatOpen ? "Tutup" : "+ Tambah Kategori"}
               </button>
             </div>
-            <p className="form-hint">
-              {editingId && managedProducts.find(p => p.id === editingId)?.vault_pin_set
-                ? "PIN sudah terkunci dan tidak dapat diubah. Unduh ulang kartu PIN yang sama dari daftar pesanan bila pelanggan kehilangannya."
-                : "PIN rahasia di balik stiker gosok kartu ucapan. Pembeli/penerima memasukkan PIN ini untuk membuka Memory Vault."}
-            </p>
-          </div>
-          <div className="admin-form-row">
-            <div className="admin-form-group">
-              <label className="admin-form-label">Nama Penerima</label>
-              <input className="admin-form-input" type="text" placeholder="Nama di kartu QR"
-                value={form.namaPembeli} onChange={e => setForm(f => ({ ...f, namaPembeli: e.target.value }))} />
-            </div>
-            <div className="admin-form-group">
-              <label className="admin-form-label" htmlFor="recipient-whatsapp">
-                WhatsApp Penerima (Opsional)
-              </label>
-              <input
-                id="recipient-whatsapp"
-                className="admin-form-input"
-                type="tel"
-                inputMode="tel"
-                placeholder="Contoh: 08123456789 atau 628..."
-                value={form.recipientWhatsapp}
-                onChange={e => setForm(f => ({
-                  ...f,
-                  recipientWhatsapp: e.target.value.replace(/[^\d+ -]/g, ""),
-                }))}
-              />
-              <p className="form-hint">
-                Nomor kontak penerima untuk keperluan konfirmasi kurir atau bantuan fisik kado.
-              </p>
-            </div>
-          </div>
-          <div className="admin-form-row">
-            <div className="admin-form-group">
-              <label className="admin-form-label">Dari / Pengirim</label>
-              <input className="admin-form-input" type="text" placeholder="Contoh: Keluarga Putri"
-                value={form.dari} onChange={e => setForm(f => ({ ...f, dari: e.target.value }))} />
-            </div>
-          </div>
-          <div className="admin-form-group">
-            <label className="admin-form-label">Pesan Personal</label>
-            <textarea className="admin-form-textarea" placeholder="Pesan yang tampil saat QR dipindai"
-              value={form.pesan} onChange={e => setForm(f => ({ ...f, pesan: e.target.value }))} />
-          </div>
-        </div>
-      )}
-
-      {form.isCatalog && (
-        <div className="admin-panel-card admin-product-form-card">
-          <div className="admin-panel-head">
-            <div>
-              <h2>Unggah Foto Produk</h2>
-              <p>Tambahkan gambar produk yang akan digunakan di katalog.</p>
-            </div>
-          </div>
-          <div className="admin-form-group">
-            <label className="admin-form-label">Foto Produk</label>
-            <div className="admin-upload-row">
-              <input className="admin-form-input" type="text" placeholder="URL atau unggah otomatis"
-                value={form.fotoProduk} onChange={e => setForm(f => ({ ...f, fotoProduk: e.target.value }))} />
-              <button
-                type="button"
-                className="admin-upload-btn"
-                disabled={uploadingImage}
-                title={!form.id.trim() ? "Isi ID Produk dulu" : "Unggah & kompresi ke WebP (maks 5 MB)"}
-                onClick={() => {
-                  if (!form.id.trim()) {
-                    showToast("Harap isi ID Produk terlebih dahulu sebelum mengunggah foto.", "alert");
-                    return;
-                  }
-                  produkUploadRef.current?.click();
-                }}
-              >
-                {uploadingImage ? "Mengunggah..." : "Unggah & Optimasi"}
-              </button>
-              <input
-                ref={produkUploadRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
-                className="admin-upload-input"
-                onChange={e => {
-                  const file = e.target.files?.[0];
-                  if (file) void handleImageUpload(file);
-                  e.target.value = "";
-                }}
-              />
-            </div>
-            {form.fotoProduk.startsWith("http") && (
-              <img className="admin-upload-preview" src={productImageUrl(form.fotoProduk, "thumb")} alt="Pratinjau foto produk" />
-            )}
-            {(() => {
-              const err = form.fotoProduk.trim() ? validateImageUrl(form.fotoProduk) : null;
-              if (err) return <p className="form-hint form-hint-error">{err}</p>;
-              if (form.fotoProduk.trim() && !isSupabaseStorageUrl(form.fotoProduk)) {
-                return (
-                  <p className="form-hint form-hint-warn">
-                    URL eksternal tidak dioptimasi CDN. Sambungkan ke storage dengan "Unggah & Optimasi".
-                  </p>
-                );
-              }
-              return null;
-            })()}
-            <p className="form-hint">Maks. 5 MB · otomatis dikompresi ke WebP · thumbnail 600px dibuat CDN untuk katalog.</p>
-          </div>
-
-          <div className="admin-form-group">
-            <label className="admin-form-label">Galeri Foto Produk (Multi-Gambar)</label>
-            <div className="admin-upload-row">
-              <button
-                type="button"
-                className="admin-upload-btn"
-                disabled={uploadingGallery || form.galleryPhotos.length >= MAX_GALLERY_PHOTOS}
-                title={!form.id.trim() ? "Isi ID Produk dulu" : "Pilih beberapa foto sekaligus (maks. 5 MB per foto)"}
-                onClick={() => {
-                  if (!form.id.trim()) {
-                    showToast("Harap isi ID Produk terlebih dahulu sebelum mengunggah foto.", "alert");
-                    return;
-                  }
-                  galleryUploadRef.current?.click();
-                }}
-              >
-                {uploadingGallery ? "Mengunggah..." : "Tambah Foto Galeri"}
-              </button>
-              <input
-                ref={galleryUploadRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
-                multiple
-                className="admin-upload-input"
-                onChange={e => {
-                  if (e.target.files?.length) void handleGalleryUpload(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-            </div>
-            {form.galleryPhotos.length > 0 ? (
-              <div className="admin-gallery-grid">
-                {form.galleryPhotos.map(url => (
-                  <div className="admin-gallery-item" key={url}>
-                    <img src={productImageUrl(url, "thumb")} alt="Foto galeri produk" />
-                    <button
-                      type="button"
-                      className="admin-gallery-remove"
-                      onClick={() => removeGalleryPhoto(url)}
-                      aria-label="Hapus foto galeri"
-                      title="Hapus foto"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
+            {inlineCatOpen && (
+              <div className="admin-inline-category-box">
+                <input
+                  className="admin-form-input"
+                  type="text"
+                  placeholder="Nama kategori baru (mis. Kalung)"
+                  value={inlineCatName}
+                  onChange={e => setInlineCatName(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleAddInlineCategory();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn-save-config"
+                  disabled={savingCategories || !inlineCatName.trim()}
+                  onClick={() => void handleAddInlineCategory()}
+                >
+                  {savingCategories ? "Menyimpan..." : "Simpan"}
+                </button>
               </div>
-            ) : (
-              <p className="form-hint">Belum ada foto galeri. Foto tambahan akan tampil di halaman detail (View Folio).</p>
             )}
-            <p className="form-hint">
-              Maks. {MAX_GALLERY_PHOTOS} foto tambahan · bisa pilih beberapa file sekaligus · otomatis WebP.
-            </p>
           </div>
         </div>
-      )}
+
+        <div className="admin-form-group">
+          <label className="admin-form-label" htmlFor="catalog-description">Deskripsi Produk</label>
+          <textarea
+            id="catalog-description"
+            className="admin-form-textarea"
+            placeholder="Ceritakan singkat tentang produk ini..."
+            value={form.deskripsi}
+            onChange={e => setForm(f => ({ ...f, deskripsi: e.target.value }))}
+          />
+        </div>
+      </div>
+
+      <div className="admin-panel-card admin-product-form-card">
+        <div className="admin-panel-head">
+          <div>
+            <h2>Foto Produk &amp; Nuansa Warna</h2>
+            <p>Unggah foto utama serta foto per nuansa warna agar tampilan produk berubah saat pembeli memilih warna.</p>
+          </div>
+        </div>
+
+        <div className="admin-form-group">
+          <label className="admin-form-label">Foto Utama Produk</label>
+          <div className="admin-upload-row">
+            <input
+              className="admin-form-input"
+              type="text"
+              placeholder="URL atau unggah otomatis"
+              value={form.fotoProduk}
+              onChange={e => setForm(f => ({ ...f, fotoProduk: e.target.value }))}
+            />
+            <button
+              type="button"
+              className="admin-upload-btn"
+              disabled={uploadingImage}
+              onClick={() => produkUploadRef.current?.click()}
+            >
+              {uploadingImage ? "Mengunggah..." : "Unggah Foto"}
+            </button>
+            <input
+              ref={produkUploadRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+              className="admin-upload-input"
+              onChange={e => {
+                const file = e.target.files?.[0];
+                if (file) void handleImageUpload(file);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          {form.fotoProduk.startsWith("http") && (
+            <img className="admin-upload-preview" src={productImageUrl(form.fotoProduk, "thumb")} alt="Pratinjau foto produk" />
+          )}
+          {(() => {
+            const err = form.fotoProduk.trim() ? validateImageUrl(form.fotoProduk) : null;
+            if (err) return <p className="form-hint form-hint-error">{err}</p>;
+            if (form.fotoProduk.trim() && !isSupabaseStorageUrl(form.fotoProduk)) {
+              return (
+                <p className="form-hint form-hint-warn">
+                  URL eksternal tidak dioptimasi CDN. Sambungkan ke storage dengan "Unggah Foto".
+                </p>
+              );
+            }
+            return null;
+          })()}
+          <p className="form-hint">Maks. 5 MB · otomatis dikompresi ke WebP · tampil juga saat pembeli memilih nuansa Custom.</p>
+        </div>
+
+        <div className="admin-form-group">
+          <label className="admin-form-label">Foto per Nuansa Warna (Opsional)</label>
+          <div className="admin-color-variants-grid">
+            {FIXED_NUANSA_WARNA_OPTIONS.map(option => {
+              const photoUrl = form.colorPhotos[option.id] || "";
+              const isUploadingThis = uploadingColorId === option.id;
+              return (
+                <div className="admin-color-variant-card" key={option.id}>
+                  <div className="admin-color-variant-head">
+                    <span
+                      className="admin-color-variant-dot"
+                      style={{ background: option.swatch }}
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <strong>{option.label}</strong>
+                      <span>{option.detail}</span>
+                    </div>
+                  </div>
+
+                  {photoUrl ? (
+                    <div className="admin-color-variant-preview">
+                      <img src={productImageUrl(photoUrl, "thumb")} alt={`Foto ${option.label}`} />
+                      <button
+                        type="button"
+                        className="admin-gallery-remove"
+                        onClick={() => removeColorPhoto(option.id)}
+                        aria-label={`Hapus foto ${option.label}`}
+                        title="Hapus foto warna"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="admin-color-variant-empty">Belum ada foto</div>
+                  )}
+
+                  <button
+                    type="button"
+                    className="admin-outline-btn admin-color-variant-upload"
+                    disabled={Boolean(uploadingColorId)}
+                    onClick={() => colorUploadRefs.current[option.id]?.click()}
+                  >
+                    {isUploadingThis ? "Mengunggah..." : photoUrl ? "Ganti Foto" : "Unggah Foto"}
+                  </button>
+                  <input
+                    ref={el => { colorUploadRefs.current[option.id] = el; }}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+                    className="admin-upload-input"
+                    onChange={e => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleColorPhotoUpload(option.id, file);
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+          <p className="form-hint">
+            Saat pengunjung mengklik warna di halaman produk, foto produk otomatis berpindah ke foto warna yang sesuai.
+          </p>
+        </div>
+
+        <div className="admin-form-group">
+          <label className="admin-form-label">Galeri Foto Tambahan (Opsional)</label>
+          <div className="admin-upload-row">
+            <button
+              type="button"
+              className="admin-upload-btn"
+              disabled={uploadingGallery || form.galleryPhotos.length >= MAX_GALLERY_PHOTOS}
+              onClick={() => galleryUploadRef.current?.click()}
+            >
+              {uploadingGallery ? "Mengunggah..." : "Tambah Foto Galeri"}
+            </button>
+            <input
+              ref={galleryUploadRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+              multiple
+              className="admin-upload-input"
+              onChange={e => {
+                if (e.target.files?.length) void handleGalleryUpload(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          {form.galleryPhotos.length > 0 ? (
+            <div className="admin-gallery-grid">
+              {form.galleryPhotos.map(url => (
+                <div className="admin-gallery-item" key={url}>
+                  <img src={productImageUrl(url, "thumb")} alt="Foto galeri produk" />
+                  <button
+                    type="button"
+                    className="admin-gallery-remove"
+                    onClick={() => removeGalleryPhoto(url)}
+                    aria-label="Hapus foto galeri"
+                    title="Hapus foto"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="form-hint">Belum ada foto galeri tambahan.</p>
+          )}
+          <p className="form-hint">
+            Maks. {MAX_GALLERY_PHOTOS} foto tambahan · otomatis dikompresi ke WebP.
+          </p>
+        </div>
+      </div>
 
       <div className="admin-panel-card admin-product-form-card">
         <div className="admin-form-actions">
-          <button type="button" className="btn-generate" onClick={saveProductAndGenerateQR} disabled={savingProduct}>
-            {savingProduct
-              ? "Menyimpan..."
-              : form.isCatalog
-                ? (editingId ? "Update Katalog" : "Simpan ke Katalog")
-                : (editingId ? "Update & Tampilkan QR" : "Simpan & Tampilkan QR")}
+          <button type="button" className="btn-generate" onClick={saveProduct} disabled={savingProduct}>
+            {savingProduct ? "Menyimpan..." : editingId ? "Update Katalog" : "Simpan ke Katalog"}
           </button>
           <button type="button" className="btn-reset" onClick={resetForm}>Bersihkan</button>
         </div>
-        {!form.isCatalog && qrVisible && (
-          <div className="admin-inline-qr">
-            <div ref={qrRef}>
-              <QRCode
-                value={generatedUrl}
-                size={1024}
-                fgColor="#111111"
-                bgColor="#fafbff"
-                level="H"
-                marginSize={2}
-                style={{ width: "168px", height: "168px", display: "block" }}
-              />
-            </div>
-            <div>
-              <strong>{form.nama || form.id}</strong>
-              <span>{generatedUrl}</span>
-              {/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(generatedUrl) && (
-                <div style={{ color: "#c0392b", fontSize: "0.75rem", fontWeight: 600, marginTop: "4px" }}>
-                  ⚠️ URL lokal terdeteksi: Jangan cetak ke media fisik (akrilik/stiker)!
-                </div>
-              )}
-              <div className="admin-inline-qr-actions">
-                <button type="button" onClick={downloadQR}>Download PNG</button>
-                <button type="button" onClick={copyUrl}>Salin URL</button>
-              </div>
-            </div>
-          </div>
-        )}
-        </div>
+      </div>
     </>
   );
 
@@ -1787,7 +1754,6 @@ export default function Admin() {
         <div className="admin-panel-head-actions">
           <button className="admin-primary-btn" onClick={() => {
             resetForm();
-            setForm(f => ({ ...f, isCatalog: true }));
             setProductFormOpen(true);
           }}>
             + Tambah Produk Katalog
@@ -2678,8 +2644,8 @@ export default function Admin() {
               <Menu size={20} />
             </button>
             <div>
-              <h1>{activeTab === "produk" && productFormOpen ? (editingId ? "Edit Produk" : "Tambah Produk Baru") : titleMap[activeTab].title}</h1>
-              <p>{activeTab === "produk" && productFormOpen ? "Lengkapi detail produk dan Memory Vault." : titleMap[activeTab].desc}</p>
+              <h1>{activeTab === "produk" && productFormOpen ? (editingId ? "Edit Produk Katalog" : "Tambah Produk Katalog") : titleMap[activeTab].title}</h1>
+              <p>{activeTab === "produk" && productFormOpen ? "Isi judul, harga, kategori, deskripsi, dan foto produk." : titleMap[activeTab].desc}</p>
             </div>
           </div>
           <div className="admin-header-actions">

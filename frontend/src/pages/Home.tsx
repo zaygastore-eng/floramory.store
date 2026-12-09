@@ -114,7 +114,7 @@ const faqItems = [
   },
   {
     q: "Bagaimana cara kustomisasi produknya?",
-    a: " Kamu bisa memilih inisial huruf/angka, nuansa palet warna (Crimson Romance atau Bridgerton Blue), serta menyematkan tautan kenangan digital pribadi saat mengisi halaman pre-order."
+    a: " Kamu bisa memilih nuansa palet warna (Crimson Romance, Bridgerton Blue, Classic Ivory, atau Custom), menambahkan inisial huruf/angka (khusus Keychain & Bag Charm, opsional), serta menyematkan kenangan digital pribadi saat mengisi halaman pre-order."
   },
   {
     q: "Bagaimana sistem pembayaran dan pre-order-nya?",

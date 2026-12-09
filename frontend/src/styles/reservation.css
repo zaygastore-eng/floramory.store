@@ -105,6 +105,14 @@
   font-weight: 600;
 }
 
+.public-v2 .pdp-custom-nuansa-note {
+  margin: -0.35rem 0 0;
+  font-family: var(--pv-body);
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--pv-muted);
+}
+
 .public-v2 .pdp-swatch-dot,
 .public-v2 .reservation-swatch-dot {
   display: inline-grid;

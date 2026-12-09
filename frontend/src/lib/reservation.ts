@@ -25,9 +25,30 @@ export const NUANSA_WARNA_OPTIONS = [
     detail: "Nuansa Krem & Bunga Natural",
     swatch: "#FAF5EE",
   },
+  {
+    id: "custom",
+    label: "Custom",
+    detail: "Nuansa warna custom (dibahas lewat catatan pre-order)",
+    swatch: "conic-gradient(from 45deg, #c97b84, #e7c99f, #a7bedf, #d7c3e5, #c97b84)",
+  },
 ] as const;
 
+export const FIXED_NUANSA_WARNA_OPTIONS = NUANSA_WARNA_OPTIONS.filter(
+  (option) => option.id !== "custom"
+);
+
 export type NuansaId = (typeof NUANSA_WARNA_OPTIONS)[number]["id"];
+export type FixedNuansaId = (typeof FIXED_NUANSA_WARNA_OPTIONS)[number]["id"];
+
+/** Inisial monogram opsional hanya tersedia untuk kategori Keychain dan Bag Charm. */
+export function supportsInisialMonogram(categoryOrText?: string): boolean {
+  const normalized = String(categoryOrText || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
+  if (!normalized) return false;
+  return normalized.includes("keychain") || normalized.includes("bagcharm");
+}
 
 export interface ReservationDraftItem {
   uid: string;

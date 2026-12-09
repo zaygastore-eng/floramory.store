@@ -26,6 +26,7 @@ import {
   loadReservationDraft,
   parseHargaAmount,
   saveReservationDraft,
+  supportsInisialMonogram,
   type ReservationDraftItem,
 } from "@/lib/reservation";
 import useToast from "@/hooks/useToast";
@@ -165,12 +166,15 @@ export default function PreOrder() {
 
     const payloadItems: PreOrderItemInput[] = validItems.map(item => {
       const product = productById.get(item.productId);
+      const allowInisial = product
+        ? supportsInisialMonogram(product.kategori || product.bunga || product.nama_produk)
+        : false;
       return {
         product_id: item.productId,
         product_name: product?.nama_produk || "",
         qty: Math.max(1, item.qty),
         nuansa: item.nuansa,
-        inisial: item.inisial.trim(),
+        inisial: allowInisial ? item.inisial.trim() : "",
       };
     });
 
@@ -202,11 +206,14 @@ export default function PreOrder() {
         items: validItems.map(item => {
           const product = productById.get(item.productId);
           const nuansa = NUANSA_WARNA_OPTIONS.find(option => option.id === item.nuansa);
+          const allowInisial = product
+            ? supportsInisialMonogram(product.kategori || product.bunga || product.nama_produk)
+            : false;
           return {
             productName: product?.nama_produk || "",
             qty: Math.max(1, item.qty),
             colorPalette: nuansa ? `${nuansa.label} (${nuansa.detail})` : item.nuansa,
-            initial: item.inisial,
+            initial: allowInisial ? item.inisial : "",
           };
         }),
         totalAmount: result.totalAmount || totalAmount,
@@ -369,13 +376,17 @@ export default function PreOrder() {
                       {items.map((item, index) => {
                         const product = productById.get(item.productId);
                         const nuansa = NUANSA_WARNA_OPTIONS.find(option => option.id === item.nuansa);
+                        const nuansaPhoto = item.nuansa !== "custom" ? product?.color_photos?.[item.nuansa] : "";
+                        const allowInisial = product
+                          ? supportsInisialMonogram(product.kategori || product.bunga || product.nama_produk)
+                          : false;
                         const unitPrice = parseHargaAmount(product?.harga);
                         const subtotal = unitPrice * Math.max(1, item.qty);
                         return (
                           <article className="reservation-item" key={item.uid}>
                             <div className="reservation-item-media">
                               <ProductImage
-                                src={product?.foto_produk || ""}
+                                src={nuansaPhoto || product?.foto_produk || ""}
                                 size="thumb"
                                 alt={product?.nama_produk || "Karya A Chapter"}
                                 width={240}
@@ -414,9 +425,17 @@ export default function PreOrder() {
                                 <select
                                   className="reservation-input"
                                   value={item.productId}
-                                  onChange={event =>
-                                    updateItem(item.uid, { productId: event.target.value })
-                                  }
+                                  onChange={event => {
+                                    const nextId = event.target.value;
+                                    const nextProduct = productById.get(nextId);
+                                    const nextSupportsInisial = nextProduct
+                                      ? supportsInisialMonogram(nextProduct.kategori || nextProduct.bunga || nextProduct.nama_produk)
+                                      : false;
+                                    updateItem(item.uid, {
+                                      productId: nextId,
+                                      ...(nextSupportsInisial ? {} : { inisial: "" }),
+                                    });
+                                  }}
                                 >
                                   <option value="">Pilih karya</option>
                                   {activeCatalog.map(option => (
@@ -455,7 +474,7 @@ export default function PreOrder() {
                                         >
                                           <span
                                             className="reservation-swatch-dot"
-                                            style={{ backgroundColor: option.swatch }}
+                                            style={{ background: option.swatch }}
                                             aria-hidden="true"
                                           >
                                             {selected && <span className="reservation-swatch-check">✓</span>}
@@ -465,6 +484,11 @@ export default function PreOrder() {
                                       );
                                     })}
                                   </div>
+                                  {item.nuansa === "custom" && (
+                                    <span className="reservation-hint">
+                                      Nuansa custom akan dibahas melalui catatan / konfirmasi WhatsApp.
+                                    </span>
+                                  )}
                                 </div>
 
                                 <div className="reservation-field reservation-qty-field">
@@ -498,20 +522,22 @@ export default function PreOrder() {
                                 </div>
                               </div>
 
-                              <label className="reservation-field">
-                                <span>Inisial monogram <em>(opsional)</em></span>
-                                <input
-                                  className="reservation-input"
-                                  type="text"
-                                  maxLength={10}
-                                  value={item.inisial}
-                                  onChange={event =>
-                                    updateItem(item.uid, { inisial: event.target.value })
-                                  }
-                                  placeholder="Contoh: A, R, atau 5"
-                                  autoComplete="off"
-                                />
-                              </label>
+                              {allowInisial && (
+                                <label className="reservation-field">
+                                  <span>Inisial monogram <em>(opsional)</em></span>
+                                  <input
+                                    className="reservation-input"
+                                    type="text"
+                                    maxLength={10}
+                                    value={item.inisial}
+                                    onChange={event =>
+                                      updateItem(item.uid, { inisial: event.target.value })
+                                    }
+                                    placeholder="Contoh: A, R, atau 5"
+                                    autoComplete="off"
+                                  />
+                                </label>
+                              )}
 
                               <div className="reservation-item-foot">
                                 <span>
