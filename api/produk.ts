@@ -51,14 +51,40 @@ function escapeAttr(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
+const CANONICAL_ORIGIN = String(
+  process.env.VITE_PUBLIC_SITE_URL || "https://www.achapter.my.id",
+).replace(/\/$/, "");
+const ALLOWED_HOSTS = new Set([
+  "www.achapter.my.id",
+  "achapter.my.id",
+  "floramory.store",
+  "www.floramory.store",
+]);
+
+function resolveOrigin(headers: Record<string, string | string[] | undefined>): string {
+  const rawHost =
+    (Array.isArray(headers["x-forwarded-host"]) ? headers["x-forwarded-host"][0] : headers["x-forwarded-host"]) ||
+    (Array.isArray(headers.host) ? headers.host[0] : headers.host) ||
+    "";
+  const host = String(rawHost).trim().toLowerCase().split(",")[0]?.trim() || "";
+  if (host && (ALLOWED_HOSTS.has(host) || host.endsWith(".vercel.app") || host.startsWith("localhost:"))) {
+    const rawProto =
+      (Array.isArray(headers["x-forwarded-proto"]) ? headers["x-forwarded-proto"][0] : headers["x-forwarded-proto"]) ||
+      "https";
+    const proto = rawProto === "http" && host.startsWith("localhost:") ? "http" : "https";
+    return `${proto}://${host}`;
+  }
+  return CANONICAL_ORIGIN;
+}
+
 // Ganti (atau tambahkan jika belum ada) satu tag <meta x="name" ...>.
 function replaceMeta(html: string, name: string, isProperty: boolean, value: string): string {
   const attr = isProperty ? "property" : "name";
   const pattern = new RegExp(`<meta[^>]*${attr}=["']${name}["'][^>]*>`, "i");
   const tag = `<meta ${attr}="${name}" content="${escapeAttr(value)}" />`;
   return pattern.test(html)
-    ? html.replace(pattern, tag)
-    : html.replace("</head>", `  ${tag}\n  </head>`);
+    ? html.replace(pattern, () => tag)
+    : html.replace("</head>", () => `  ${tag}\n  </head>`);
 }
 
 function injectProductMeta(html: string, product: Product, origin: string, productUrl: string): string {
@@ -66,10 +92,17 @@ function injectProductMeta(html: string, product: Product, origin: string, produ
   const description = (product.deskripsi || `Produk ${product.nama_produk} dari A Chapter.`)
     .replace(/\s+/g, " ")
     .slice(0, 160);
-  const imageRaw = product.foto_qr || product.foto_produk;
-  const ogImage = imageRaw.startsWith("http") ? new URL(imageRaw, origin).href : `${origin}/opengraph.jpg`;
+  const imageRaw = String(product.foto_qr || product.foto_produk || "").trim();
+  let ogImage = `${origin}/opengraph.jpg`;
+  if (imageRaw && /^https?:\/\//i.test(imageRaw)) {
+    try {
+      ogImage = new URL(imageRaw).href;
+    } catch {
+      ogImage = `${origin}/opengraph.jpg`;
+    }
+  }
 
-  let out = html.replace(/<title>[^<]*<\/title>/i, `<title>${escapeAttr(title)}</title>`);
+  let out = html.replace(/<title>[^<]*<\/title>/i, () => `<title>${escapeAttr(title)}</title>`);
   out = replaceMeta(out, "description", false, description);
   out = replaceMeta(out, "og:title", true, title);
   out = replaceMeta(out, "og:description", true, description);
@@ -81,9 +114,9 @@ function injectProductMeta(html: string, product: Product, origin: string, produ
 
   const canonical = `<link rel="canonical" href="${escapeAttr(productUrl)}" />`;
   if (/<link[^>]*rel=["']canonical["'][^>]*>/i.test(out)) {
-    out = out.replace(/<link[^>]*rel=["']canonical["'][^>]*>/i, canonical);
+    out = out.replace(/<link[^>]*rel=["']canonical["'][^>]*>/i, () => canonical);
   } else {
-    out = out.replace("</head>", `  ${canonical}\n  </head>`);
+    out = out.replace("</head>", () => `  ${canonical}\n  </head>`);
   }
   return out;
 }
@@ -91,9 +124,10 @@ function injectProductMeta(html: string, product: Product, origin: string, produ
 async function fetchProduct(id: string): Promise<Product | null> {
   if (!SUPABASE_URL || !ANON_KEY) return null;
   try {
+    const normalizedId = id.trim().toUpperCase();
     const url =
       `${SUPABASE_URL}/rest/v1/products` +
-      `?id=eq.${encodeURIComponent(id)}` +
+      `?id=eq.${encodeURIComponent(normalizedId)}` +
       "&select=id,nama_produk,deskripsi,foto_produk,foto_qr&limit=1";
     const res = await fetch(url, {
       headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` },
@@ -108,16 +142,14 @@ async function fetchProduct(id: string): Promise<Product | null> {
 
 export default async function handler(req: Req, res: Res): Promise<void> {
   const headers = req.headers || {};
-  const proto =
-    (Array.isArray(headers["x-forwarded-proto"]) ? headers["x-forwarded-proto"][0] : headers["x-forwarded-proto"]) ||
-    "https";
-  const host =
-    (Array.isArray(headers["x-forwarded-host"]) ? headers["x-forwarded-host"][0] : headers["x-forwarded-host"]) ||
-    req.headers?.host ||
-    "";
-  const origin = `${proto}://${host}`;
+  const origin = resolveOrigin(headers);
 
-  const url = new URL(req.url || "/", origin);
+  let url: URL;
+  try {
+    url = new URL(req.url || "/", origin);
+  } catch {
+    url = new URL("/", CANONICAL_ORIGIN);
+  }
   const id = url.searchParams.has("id")
     ? url.searchParams.get("id") || ""
     : url.searchParams.get("ID") || "";

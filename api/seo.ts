@@ -67,20 +67,46 @@ function escapeAttr(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
+const CANONICAL_ORIGIN = String(
+  process.env.VITE_PUBLIC_SITE_URL || "https://www.achapter.my.id",
+).replace(/\/$/, "");
+const ALLOWED_HOSTS = new Set([
+  "www.achapter.my.id",
+  "achapter.my.id",
+  "floramory.store",
+  "www.floramory.store",
+]);
+
+function resolveOrigin(headers: Record<string, string | string[] | undefined>): string {
+  const rawHost =
+    (Array.isArray(headers["x-forwarded-host"]) ? headers["x-forwarded-host"][0] : headers["x-forwarded-host"]) ||
+    (Array.isArray(headers.host) ? headers.host[0] : headers.host) ||
+    "";
+  const host = String(rawHost).trim().toLowerCase().split(",")[0]?.trim() || "";
+  if (host && (ALLOWED_HOSTS.has(host) || host.endsWith(".vercel.app") || host.startsWith("localhost:"))) {
+    const rawProto =
+      (Array.isArray(headers["x-forwarded-proto"]) ? headers["x-forwarded-proto"][0] : headers["x-forwarded-proto"]) ||
+      "https";
+    const proto = rawProto === "http" && host.startsWith("localhost:") ? "http" : "https";
+    return `${proto}://${host}`;
+  }
+  return CANONICAL_ORIGIN;
+}
+
 function replaceMeta(html: string, name: string, isProperty: boolean, value: string): string {
   const attr = isProperty ? "property" : "name";
   const pattern = new RegExp(`<meta[^>]*${attr}=["']${name}["'][^>]*>`, "i");
   const tag = `<meta ${attr}="${name}" content="${escapeAttr(value)}" />`;
   return pattern.test(html)
-    ? html.replace(pattern, tag)
-    : html.replace("</head>", `  ${tag}\n  </head>`);
+    ? html.replace(pattern, () => tag)
+    : html.replace("</head>", () => `  ${tag}\n  </head>`);
 }
 
 function injectRouteMeta(html: string, seo: RouteSeo, origin: string): string {
   const pageUrl = new URL(seo.path, origin).href;
   const ogImage = new URL("/opengraph.jpg", origin).href;
 
-  let out = html.replace(/<title>[^<]*<\/title>/i, `<title>${escapeAttr(seo.title)}</title>`);
+  let out = html.replace(/<title>[^<]*<\/title>/i, () => `<title>${escapeAttr(seo.title)}</title>`);
   out = replaceMeta(out, "description", false, seo.description);
   out = replaceMeta(out, "robots", false, "index, follow");
   out = replaceMeta(out, "og:title", true, seo.title);
@@ -93,25 +119,23 @@ function injectRouteMeta(html: string, seo: RouteSeo, origin: string): string {
 
   const canonical = `<link rel="canonical" href="${escapeAttr(pageUrl)}" />`;
   if (/<link[^>]*rel=["']canonical["'][^>]*>/i.test(out)) {
-    out = out.replace(/<link[^>]*rel=["']canonical["'][^>]*>/i, canonical);
+    out = out.replace(/<link[^>]*rel=["']canonical["'][^>]*>/i, () => canonical);
   } else {
-    out = out.replace("</head>", `  ${canonical}\n  </head>`);
+    out = out.replace("</head>", () => `  ${canonical}\n  </head>`);
   }
   return out;
 }
 
 export default async function handler(req: Req, res: Res): Promise<void> {
   const headers = req.headers || {};
-  const proto =
-    (Array.isArray(headers["x-forwarded-proto"]) ? headers["x-forwarded-proto"][0] : headers["x-forwarded-proto"]) ||
-    "https";
-  const host =
-    (Array.isArray(headers["x-forwarded-host"]) ? headers["x-forwarded-host"][0] : headers["x-forwarded-host"]) ||
-    headers.host ||
-    "";
-  const origin = `${proto}://${host}`;
+  const origin = resolveOrigin(headers);
 
-  const url = new URL(req.url || "/", origin);
+  let url: URL;
+  try {
+    url = new URL(req.url || "/", origin);
+  } catch {
+    url = new URL("/", CANONICAL_ORIGIN);
+  }
   const route = (url.searchParams.get("route") || "").trim().toLowerCase();
   const seo = ROUTES[route];
 

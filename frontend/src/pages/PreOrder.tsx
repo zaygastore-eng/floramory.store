@@ -101,6 +101,9 @@ export default function PreOrder() {
     if (initializedRef.current || loading) return;
     initializedRef.current = true;
 
+    // Jika fetch katalog gagal (array kosong), jangan hapus keranjang tersimpan milik user.
+    if (activeCatalog.length === 0) return;
+
     const queryProduct = new URLSearchParams(search).get("product") || "";
     setItems(current => {
       const validIds = new Set(activeCatalog.map(product => product.id));

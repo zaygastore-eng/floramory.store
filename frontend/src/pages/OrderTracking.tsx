@@ -126,11 +126,11 @@ export default function OrderTracking() {
                   id="track-phone-last4"
                   type="tel"
                   inputMode="numeric"
-                  maxLength={4}
+                  maxLength={16}
                   className="admin-input"
                   placeholder="Contoh: 2425"
                   value={phoneLast4}
-                  onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, "").slice(-4))}
                   required
                 />
               </div>

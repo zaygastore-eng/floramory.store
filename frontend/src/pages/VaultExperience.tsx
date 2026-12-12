@@ -121,6 +121,13 @@ export default function VaultExperience({
     const tokenKey = (id: string) => `fm_vault_token_${id}`;
 
     const loadVault = async () => {
+      setLoading(true);
+      setError(false);
+      setVaultUnlocked(false);
+      setPinDigits(["", "", "", "", "", ""]);
+      setPinMessage("");
+      setOtpSent(false);
+      setOtpCooldown(0);
       const preview = await fetchVaultPreview(vaultId);
       if (!active) return;
       if (!preview) {
@@ -199,7 +206,8 @@ export default function VaultExperience({
   }, [vaultId, previewData]);
 
   const handlePinDigitChange = (index: number, val: string) => {
-    const digit = val.slice(-1);
+    const digitsOnly = val.replace(/\D/g, "");
+    const digit = digitsOnly.slice(-1);
     const updated = [...pinDigits];
     updated[index] = digit;
     setPinDigits(updated);

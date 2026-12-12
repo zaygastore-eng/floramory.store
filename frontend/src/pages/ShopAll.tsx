@@ -102,9 +102,9 @@ export default function ShopAll() {
     if (selectedCategory !== "all") {
       const targetCat = selectedCategory.toLowerCase();
       items = items.filter(p => {
-        const cat = (p.kategori || p.bunga || "").toLowerCase();
+        const cat = (p.kategori || p.bunga || "").toLowerCase().trim();
         const name = p.nama_produk.toLowerCase();
-        return cat.includes(targetCat) || targetCat.includes(cat) || name.includes(targetCat);
+        return (Boolean(cat) && (cat.includes(targetCat) || targetCat.includes(cat))) || name.includes(targetCat);
       });
     }
 

@@ -391,9 +391,13 @@ function cleanMediaUrl(value: unknown, orderId: string, allowEmbedHosts: boolean
   const supabaseHost = SUPABASE_URL ? new URL(SUPABASE_URL).host : "";
   if (supabaseHost && url.host === supabaseHost) {
     if (!url.pathname.includes(`/vault/${orderId}/`)) return "";
-    // Buang cache-buster (?v=...) dan hash: path storage adalah identitas
-    // berkas yang sebenarnya. Tanpa ini, pembersihan orphan akan
-    // menganggap semua media masih dipakai sebagai berkas asing.
+    // Normalisasi signed URL (/storage/v1/object/sign/...) kembali ke path
+    // kanonik (/storage/v1/object/public/...) tanpa query token agar konsisten
+    // di database dan saat pruning orphan media.
+    url.pathname = url.pathname.replace(
+      "/storage/v1/object/sign/",
+      "/storage/v1/object/public/"
+    );
     url.search = "";
     url.hash = "";
     return url.toString();
@@ -456,13 +460,40 @@ async function pruneOrderMedia(
   }
 }
 
+async function signStorageUrl(
+  admin: ReturnType<typeof createClient>,
+  rawUrl: unknown,
+  expiresInSeconds = 7200
+): Promise<string> {
+  const urlStr = String(rawUrl || "").trim();
+  if (!urlStr || !SUPABASE_URL) return urlStr;
+  try {
+    const parsed = new URL(urlStr);
+    const supabaseHost = new URL(SUPABASE_URL).host;
+    if (parsed.host !== supabaseHost) return urlStr;
+    const match = parsed.pathname.match(
+      /^\/storage\/v1\/object\/(?:public|sign)\/(vault-media|product-images)\/(.+)$/
+    );
+    if (!match) return urlStr;
+    const [, bucket, objectPath] = match;
+    if (bucket !== "vault-media" && !objectPath.startsWith("vault/")) return urlStr;
+    const { data, error } = await admin.storage
+      .from(bucket)
+      .createSignedUrl(decodeURIComponent(objectPath), expiresInSeconds);
+    if (error || !data?.signedUrl) return urlStr;
+    return data.signedUrl;
+  } catch {
+    return urlStr;
+  }
+}
+
 async function loadOrder(admin: ReturnType<typeof createClient>, token: string) {
   let query = admin.from("preorder_orders").select(ORDER_SELECT);
 
-  // Token baru (64 hex) tidak boleh dibandingkan dengan kolom uuid `id`
-  // karena PostgREST akan gagal cast. UUID hanya untuk tautan lama.
+  // Token baru (64 hex) selalu dicocokkan ke vault_setup_token.
+  // Fallback UUID lama HANYA berlaku untuk pesanan lama yang belum punya vault_setup_token.
   if (ORDER_ID_REGEX.test(token)) {
-    query = query.or(`id.eq.${token},vault_setup_token.eq.${token}`);
+    query = query.eq("id", token).is("vault_setup_token", null);
   } else {
     query = query.eq("vault_setup_token", token);
   }
@@ -528,13 +559,25 @@ async function handleGet(
   }
 
   const order = { ...result.order };
-  // Angka PIN tidak pernah dikirim balik ke browser setup.
+  // Angka PIN dan setup token tidak pernah dikirim balik ke browser setup.
   Reflect.deleteProperty(order, "vault_pin_set");
+  Reflect.deleteProperty(order, "vault_setup_token");
 
   const closed = rejectIfClosed(req, result.order, false);
   if (closed) return closed;
 
   const dpRequired = !isDpVerified(result.order);
+
+  if (!dpRequired) {
+    order.foto_vault = await signStorageUrl(admin, order.foto_vault);
+    order.audio_url = await signStorageUrl(admin, order.audio_url);
+    order.video_url = await signStorageUrl(admin, order.video_url);
+    if (Array.isArray(order.vault_photos)) {
+      order.vault_photos = await Promise.all(
+        order.vault_photos.map((u) => signStorageUrl(admin, u))
+      );
+    }
+  }
 
   // Sebelum DP terverifikasi, hanya metadata pesanan yang dikirim.
   // Isi vault (surat/media) tidak pernah ikut sebelum gate terbuka.
@@ -595,7 +638,7 @@ async function handleGetUploadUrl(
       : Boolean(VIDEO_EXTENSIONS[mimeType]);
   if (!allowed) return json(req, { ok: false, message: "Format file tidak didukung." }, 415);
 
-  const bucket = isPhoto ? "product-images" : "vault-media";
+  const bucket = "vault-media";
   const photoSlot = normalizePhotoSlot(body.slot);
   const filePath = isPhoto
     ? `vault/${orderId}/polaroid-${photoSlot}.${PHOTO_EXTENSIONS[mimeType] || "webp"}`
@@ -674,7 +717,7 @@ async function handleUpload(
     return json(req, { ok: false, message: "Data file tidak valid." }, 400);
   }
 
-  const bucket = isPhoto ? "product-images" : "vault-media";
+  const bucket = "vault-media";
   const photoSlot = normalizePhotoSlot(body.slot);
   const filePath = isPhoto
     ? `vault/${orderId}/polaroid-${photoSlot}.${PHOTO_EXTENSIONS[mimeType] || "webp"}`
@@ -690,8 +733,39 @@ async function handleUpload(
     console.error("[VAULT_SETUP_UPLOAD_ERROR]", uploadError.message);
     return json(req, { ok: false, message: "Gagal mengunggah media. Silakan coba lagi." }, 502);
   }
-  const { data } = admin.storage.from(bucket).getPublicUrl(filePath);
-  return json(req, { ok: true, publicUrl: data.publicUrl });
+  const { data: signedData } = await admin.storage.from(bucket).createSignedUrl(filePath, 7200);
+  const { data: pubData } = admin.storage.from(bucket).getPublicUrl(filePath);
+  return json(req, { ok: true, publicUrl: signedData?.signedUrl || pubData.publicUrl });
+}
+
+async function handleSignReadUrl(
+  req: Request,
+  admin: ReturnType<typeof createClient>,
+  token: string,
+  body: Record<string, unknown>
+): Promise<Response> {
+  const result = await loadOrder(admin, token);
+  if (result.error) return json(req, { ok: false, message: "Gagal memuat pesanan." }, 500);
+  if (!result.order) {
+    return json(req, { ok: false, message: "Pesanan tidak ditemukan atau sudah dibatalkan." }, 404);
+  }
+  const closed = rejectIfClosed(req, result.order, false);
+  if (closed) return closed;
+  if (!isDpVerified(result.order)) {
+    return json(req, { ok: false, message: "Akses ditolak sebelum DP diverifikasi." }, 403);
+  }
+
+  const orderId = String(result.order.id);
+  const filePath = String(body.file_path || "").trim().replace(/^\/+/, "");
+  if (!filePath.startsWith(`vault/${orderId}/`) || filePath.includes("..")) {
+    return json(req, { ok: false, message: "Path media tidak valid." }, 400);
+  }
+
+  const { data, error } = await admin.storage.from("vault-media").createSignedUrl(filePath, 7200);
+  if (error || !data?.signedUrl) {
+    return json(req, { ok: false, message: "Gagal membuat tautan preview media." }, 502);
+  }
+  return json(req, { ok: true, signedUrl: data.signedUrl });
 }
 
 async function handleSave(
@@ -927,6 +1001,7 @@ Deno.serve(async (req: Request) => {
   try {
     if (body.action === "get") return await handleGet(req, admin, token);
     if (body.action === "get-upload-url") return await handleGetUploadUrl(req, admin, token, body);
+    if (body.action === "sign-read-url") return await handleSignReadUrl(req, admin, token, body);
     if (body.action === "upload") return await handleUpload(req, admin, token, body);
     if (body.action === "save") return await handleSave(req, admin, token, body);
     return json(req, { ok: false, message: "Aksi tidak dikenal." }, 400);

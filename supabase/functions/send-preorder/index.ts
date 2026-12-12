@@ -37,11 +37,29 @@ import { emailLayout, escapeHtml, sendAdminEmail } from "../_shared/email.ts";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const ALLOWED_ORIGINS = new Set([
+  "https://www.achapter.my.id",
+  "https://achapter.my.id",
+  "https://floramory.store",
+  "https://www.floramory.store",
+]);
+
+function corsHeaders(req?: Request): Record<string, string> {
+  const origin = req?.headers.get("origin") || "";
+  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const allowOrigin =
+    ALLOWED_ORIGINS.has(origin) || origin.endsWith(".vercel.app") || isLocal
+      ? origin
+      : "https://www.achapter.my.id";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    Vary: "Origin",
+  };
+}
+
+const CORS_HEADERS: Record<string, string> = corsHeaders();
 
 // ---- Aturan anti-spam --------------------------------------------------
 const MAX_GROUPS_PER_PHONE = 3; // per 24 jam (DB, lintas-IP)
@@ -249,6 +267,10 @@ function validatePayload(body: Record<string, unknown>, items: ItemInput[]): str
       errors.push(`Inisial terlalu panjang (maksimal ${MAX_LENGTH.inisial} karakter).`);
       break;
     }
+    if (item.personal_message && item.personal_message.length > 2000) {
+      errors.push("Pesan personal maksimal 2000 karakter.");
+      break;
+    }
   }
 
   return errors;
@@ -256,7 +278,7 @@ function validatePayload(body: Record<string, unknown>, items: ItemInput[]): str
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: corsHeaders(req) });
   }
   if (req.method !== "POST") {
     return json({ message: "Method tidak diizinkan." }, 405);
@@ -335,7 +357,9 @@ Deno.serve(async (req: Request) => {
     .from("products")
     .select("id, nama_produk, harga, kategori, tier, bunga, deskripsi, bahan, ukuran, foto_produk")
     .in("id", productIds)
-    .eq("status", "active");
+    .eq("status", "active")
+    .eq("is_catalog", true)
+    .is("deleted_at", null);
   if (productError) {
     return json({ message: "Produk tidak ditemukan." }, 400);
   }
@@ -512,7 +536,7 @@ Deno.serve(async (req: Request) => {
       dari: String(row.sender_name || row.customer_name || ""),
       pesan_personal: String(row.personal_message || ""),
       foto_produk: String(catalog?.foto_produk || ""),
-      recipient_whatsapp: String(row.whatsapp || ""),
+      recipient_whatsapp: "",
       is_catalog: false,
       status: "active",
     }];

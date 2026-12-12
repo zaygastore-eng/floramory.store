@@ -27,7 +27,7 @@ import BrandLogo from "@/components/BrandLogo";
 import PhotoboothCameraModal from "@/components/PhotoboothCameraModal";
 import PhotoboothStrip from "@/components/PhotoboothStrip";
 import VaultExperience from "@/pages/VaultExperience";
-import { fetchVaultSetup, saveVaultSetup, uploadVaultMedia, type PreOrder } from "@/lib/api";
+import { fetchVaultSetup, fetchWhatsAppNumber, saveVaultSetup, uploadVaultMedia, type PreOrder } from "@/lib/api";
 import { classifyMedia, parseSpotifyEmbedUrl, parseYouTubeEmbedUrl, parseGoogleDriveEmbedUrl } from "@/lib/media";
 import { compressVaultPhoto, formatBytes, type CompressedImageResult } from "@/lib/imageCompression";
 import { applyNoIndexMeta } from "@/lib/seo";
@@ -274,13 +274,39 @@ export default function VaultSetup() {
     }
   };
 
+  const photoSlotsRef = useRef(photoSlots);
+  useEffect(() => {
+    photoSlotsRef.current = photoSlots;
+  }, [photoSlots]);
+
+  const [whatsappNumber, setWhatsappNumber] = useState("6281380046150");
+  useEffect(() => {
+    fetchWhatsAppNumber()
+      .then((num) => {
+        const clean = String(num || "").replace(/\D/g, "");
+        if (clean) setWhatsappNumber(clean);
+      })
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     return () => {
-      photoSlots.forEach(slot => {
+      photoSlotsRef.current.forEach(slot => {
         if (slot.preview.startsWith("blob:")) URL.revokeObjectURL(slot.preview);
       });
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        try {
+          mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop());
+          mediaRecorderRef.current.stop();
+        } catch {
+          // ignore cleanup error
+        }
+      }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -669,7 +695,7 @@ export default function VaultSetup() {
 
   const handleSave = (event: FormEvent) => {
     event.preventDefault();
-    if (!orderId || saving) return;
+    if (!orderId || isBusy) return;
     if (!validateForLock()) return;
     setLockConfirmOpen(true);
   };
@@ -764,7 +790,7 @@ export default function VaultSetup() {
     Object.values(uploadingPhotoSlots).some(Boolean) ||
     Object.values(compressingSlots).some(Boolean);
 
-  const whatsappHelpUrl = `https://wa.me/6281380046150?text=${encodeURIComponent(
+  const whatsappHelpUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
     `Halo A Chapter Concierge, saya ingin menanyakan status konfirmasi DP 50% manual untuk pesanan #${orderLabel}.`
   )}`;
 
@@ -808,7 +834,7 @@ export default function VaultSetup() {
             </p>
             <div style={{ marginTop: "1.5rem" }}>
               <a
-                href="https://wa.me/6281380046150"
+                href={`https://wa.me/${whatsappNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hero-cta hero-cta-primary"

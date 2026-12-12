@@ -82,6 +82,7 @@ const ORDER_STATUSES = [
   { value: "new", label: "Permintaan Baru" },
   { value: "waiting_dp", label: "Menunggu DP Manual" },
   { value: "dp_verified", label: "DP Diterima (50%)" },
+  { value: "in_production", label: "Produksi Atelier" },
   { value: "completed", label: "Selesai / Terkirim" },
   { value: "cancelled", label: "Dibatalkan" },
 ] as const;
@@ -90,7 +91,8 @@ function getOrderStatus(status?: string): typeof ORDER_STATUSES[number]["value"]
   const normalized = (status || "").toLowerCase();
   if (normalized === "new") return "new";
   if (["waiting_dp"].includes(normalized)) return "waiting_dp";
-  if (["dp_verified", "in_production", "in_progress"].includes(normalized)) return "dp_verified";
+  if (normalized === "dp_verified") return "dp_verified";
+  if (["in_production", "in_progress"].includes(normalized)) return "in_production";
   if (["contacted", "paid", "completed"].includes(normalized)) return "completed";
   return ORDER_STATUSES.find(option => option.value === normalized)?.value || "waiting_dp";
 }
@@ -742,24 +744,38 @@ export default function Admin() {
   }, [authed]);
 
   // Auto-sync: polling berkala (30s) & sinkronisasi saat tab kembali aktif
+  const prevNewCountRef = useRef<number>(operationalCounts.new ?? 0);
+  const activeTabRef = useRef<AdminTab>(activeTab);
+  const preOrderOffsetRef = useRef<number>(preOrderOffset);
+  useEffect(() => {
+    prevNewCountRef.current = operationalCounts.new ?? 0;
+  }, [operationalCounts.new]);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+  useEffect(() => {
+    preOrderOffsetRef.current = preOrderOffset;
+  }, [preOrderOffset]);
+
   useEffect(() => {
     if (!authed) return;
     setRealtimeConnected(true);
-
-    let prevNew = operationalCounts.new ?? 0;
 
     const syncOrders = async () => {
       try {
         const counts = await fetchPreOrderStatusCounts();
         const currentNew = counts.new ?? 0;
-        if (currentNew > prevNew) {
+        if (currentNew > prevNewCountRef.current) {
           showToast("🛎️ Ada pre-order baru masuk!", "alert");
         }
-        prevNew = currentNew;
+        prevNewCountRef.current = currentNew;
         setOperationalCounts(counts);
-        // Segarkan daftar pesanan agar status pengisian Memory Vault
-        // (PIN, jumlah foto, audio, surat) ikut ter-update tanpa reload manual.
-        await loadPreOrders(true);
+        // Jangan menimpa data keuangan lengkap atau daftar pesanan yang sudah dipaginasi.
+        if (activeTabRef.current === "keuangan") {
+          await loadAllPreOrders();
+        } else if (preOrderOffsetRef.current <= 50) {
+          await loadPreOrders(true);
+        }
       } catch {
         // Abaikan error background polling
       }
@@ -783,7 +799,7 @@ export default function Admin() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       setRealtimeConnected(false);
     };
-  }, [authed, showToast, operationalCounts.new]);
+  }, [authed, showToast]);
 
   const saveConfig = async () => {
     const clean = (baseUrl || PRODUCTION_SITE_URL).trim().replace(/\/+$/, "");
@@ -1080,7 +1096,13 @@ export default function Admin() {
     if (!ok) return;
 
     try {
-      await deleteProduct(product.id, [product.foto_produk, product.foto_qr, product.foto_vault, ...(product.gallery_photos || [])]);
+      await deleteProduct(product.id, [
+        product.foto_produk,
+        product.foto_qr,
+        product.foto_vault,
+        ...(product.gallery_photos || []),
+        ...Object.values(product.color_photos || {}),
+      ]);
       setManagedProducts(products => products.filter(item => item.id !== product.id));
       if (editingId === product.id) resetForm();
       await loadProducts();
@@ -1130,12 +1152,18 @@ export default function Admin() {
       await updatePreOrderStatus(order.id, status);
       setPreOrders(orders => orders.map(item => item.id === order.id ? { ...item, status } : item));
       if (previousStatus !== nextStatus) {
-        setOperationalCounts(counts => {
-          const updated = { ...counts };
-          updated[previousStatus] = Math.max(0, counts[previousStatus] - 1);
-          updated[nextStatus] = counts[nextStatus] + 1;
-          return updated;
-        });
+        const prevBucket: keyof PreOrderStatusCounts =
+          previousStatus === "in_production" ? "dp_verified" : previousStatus;
+        const nextBucket: keyof PreOrderStatusCounts =
+          nextStatus === "in_production" ? "dp_verified" : nextStatus;
+        if (prevBucket !== nextBucket) {
+          setOperationalCounts(counts => {
+            const updated = { ...counts };
+            updated[prevBucket] = Math.max(0, counts[prevBucket] - 1);
+            updated[nextBucket] = counts[nextBucket] + 1;
+            return updated;
+          });
+        }
         if (nextStatus === "dp_verified") {
           void notifyDpConfirmed(order.id).catch(error => {
             console.warn("[DP_NOTIFICATION_AUDIT_ERROR]", error);
@@ -1358,12 +1386,19 @@ export default function Admin() {
   };
 
   const activeProducts = useMemo(
-    () => managedProducts.filter(p => (p.status || "active") === "active"),
+    () => managedProducts.filter(p => (p.status || "active") === "active" && !p.deleted_at),
     [managedProducts]
   );
   const catalogProducts = useMemo(
-    () => activeProducts.filter(p => p.is_catalog === true),
-    [activeProducts]
+    () =>
+      managedProducts
+        .filter(p => p.is_catalog === true)
+        .sort((a, b) => {
+          const aActive = (a.status || "active") === "active" && !a.deleted_at ? 0 : 1;
+          const bActive = (b.status || "active") === "active" && !b.deleted_at ? 0 : 1;
+          return aActive - bActive;
+        }),
+    [managedProducts]
   );
   const search = productSearch.trim().toLowerCase();
   const filteredProducts = catalogProducts.filter(p =>
@@ -2272,26 +2307,30 @@ export default function Admin() {
             <input className="admin-form-input" type="text" placeholder="https://www.achapter.my.id"
               value={baseUrl} onChange={e => setBaseUrl(e.target.value)} />
             <button type="button" className="btn-save-config" onClick={useAutoUrl} title="Set ke domain produksi">Produksi</button>
-            <button type="button" className="admin-outline-btn" onClick={useLocalUrl} title="Set ke host browser saat ini (dev mode)">Lokal</button>
-            <button
-              type="button"
-              className="admin-outline-btn"
-              onClick={() => {
-                const ip = window.prompt(
-                  "Masukkan alamat IP lokal (contoh: 192.168.1.10:5173):",
-                  "192.168.1.10:5173"
-                );
-                if (ip) {
-                  const url = `http://${ip.replace(/^https?:\/\//, "")}`;
-                  setBaseUrl(url);
-                  localStorage.setItem(BASE_URL_KEY, url);
-                  showToast(`Base URL diset ke IP lokal (${url})`, "alert");
-                }
-              }}
-              title="Isi IP LAN untuk test langsung dari HP"
-            >
-              IP Lokal
-            </button>
+            {import.meta.env.DEV && (
+              <>
+                <button type="button" className="admin-outline-btn" onClick={useLocalUrl} title="Set ke host browser saat ini (dev mode)">Lokal</button>
+                <button
+                  type="button"
+                  className="admin-outline-btn"
+                  onClick={() => {
+                    const ip = window.prompt(
+                      "Masukkan alamat IP lokal (contoh: 192.168.1.10:5173):",
+                      "192.168.1.10:5173"
+                    );
+                    if (ip) {
+                      const url = `http://${ip.replace(/^https?:\/\//, "")}`;
+                      setBaseUrl(url);
+                      localStorage.setItem(BASE_URL_KEY, url);
+                      showToast(`Base URL diset ke IP lokal (${url})`, "alert");
+                    }
+                  }}
+                  title="Isi IP LAN untuk test langsung dari HP"
+                >
+                  IP Lokal
+                </button>
+              </>
+            )}
           </div>
           <div style={{ marginTop: "6px", fontSize: "0.8rem", color: "#4f557d", wordBreak: "break-all" }}>
             <strong>URL aktif di QR:</strong>{" "}

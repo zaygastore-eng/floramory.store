@@ -307,10 +307,9 @@ const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(function Aud
               step={0.1}
               value={currentTime}
               onChange={handleSliderChange}
-              onMouseDown={handleSeekStart}
-              onMouseUp={handleSeekEnd}
-              onTouchStart={handleSeekStart}
-              onTouchEnd={handleSeekEnd}
+              onPointerDown={handleSeekStart}
+              onPointerUp={handleSeekEnd}
+              onBlur={handleSeekEnd}
               disabled={hasError || !src || duration === 0}
               style={{
                 background: `linear-gradient(to right, var(--sage, #697099) ${progressPercent}%, rgba(105, 112, 153, 0.2) ${progressPercent}%)`,

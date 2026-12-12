@@ -855,6 +855,16 @@ export async function uploadVaultMedia(
       xhr.send(file);
     });
 
+    if (typeof data.filePath === "string" && data.filePath) {
+      const signedRes = await callVaultSetup({
+        action: "sign-read-url",
+        order_id: orderId,
+        file_path: data.filePath,
+      });
+      if (signedRes.status < 400 && typeof signedRes.data.signedUrl === "string") {
+        return signedRes.data.signedUrl;
+      }
+    }
     return data.publicUrl;
   } catch (error) {
     directError = error instanceof Error ? error : new Error(String(error));
@@ -876,7 +886,7 @@ export async function uploadVaultMedia(
     order_id: orderId,
     file_type: fileType,
     file_base64: await fileToBase64(file),
-    mime_type: file.type,
+    mime_type: effectiveMimeType,
     slot: safeSlot,
   });
   if (status >= 400 || data.ok !== true || typeof data.publicUrl !== "string") {

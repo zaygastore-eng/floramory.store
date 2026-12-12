@@ -61,7 +61,7 @@ Deno.serve(async (req: Request) => {
     });
     const { data: order, error } = await admin
       .from("preorder_orders")
-      .select("id, order_number, customer_name, whatsapp, product_name, vault_setup_token")
+      .select("id, group_id, status, order_number, customer_name, whatsapp, product_name, vault_setup_token")
       .eq("id", orderId)
       .maybeSingle();
     if (error) {
@@ -70,14 +70,26 @@ Deno.serve(async (req: Request) => {
     }
     if (!order) return json({ message: "Pesanan tidak ditemukan." }, 404);
 
-    // Update status to dp_verified if still in waiting state
-    const { error: statusError } = await admin
-      .from("preorder_orders")
-      .update({ status: "dp_verified", dp_verified_at: new Date().toISOString() })
-      .eq("id", orderId);
-    if (statusError) {
-      console.error("[DP_NOTIFICATION_ERROR] Could not update status:", statusError.message);
-      return json({ message: "Gagal memperbarui status pesanan." }, 500);
+    // Update status to dp_verified hanya jika masih di tahap new / waiting_dp
+    const currentStatus = String(order.status || "").toLowerCase();
+    if (currentStatus === "new" || currentStatus === "waiting_dp") {
+      const nowIso = new Date().toISOString();
+      const { error: statusError } = await admin
+        .from("preorder_orders")
+        .update({ status: "dp_verified", dp_verified_at: nowIso })
+        .eq("id", orderId)
+        .in("status", ["new", "waiting_dp"]);
+      if (statusError) {
+        console.error("[DP_NOTIFICATION_ERROR] Could not update status:", statusError.message);
+        return json({ message: "Gagal memperbarui status pesanan." }, 500);
+      }
+      if (order.group_id) {
+        await admin
+          .from("preorder_groups")
+          .update({ status: "dp_verified", dp_verified_at: nowIso })
+          .eq("id", order.group_id)
+          .in("status", ["new", "waiting_dp"]);
+      }
     }
 
     const customerName = order.customer_name || "Pemesan";

@@ -86,7 +86,10 @@ export default function PhotoboothCameraModal({
     setCapturingMode("idle");
   }, []);
 
+  const cameraReqIdRef = useRef(0);
+
   const startCamera = useCallback(async () => {
+    const reqId = ++cameraReqIdRef.current;
     setCameraError("");
     setCameraReady(false);
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -110,6 +113,12 @@ export default function PhotoboothCameraModal({
         },
         audio: false,
       });
+      // Jika modal sudah ditutup atau kamera diganti saat getUserMedia pending,
+      // segera hentikan stream agar indikator kamera tidak menyala terus.
+      if (reqId !== cameraReqIdRef.current || sessionAbortRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -117,6 +126,7 @@ export default function PhotoboothCameraModal({
       }
       setCameraReady(true);
     } catch (err) {
+      if (reqId !== cameraReqIdRef.current) return;
       const name = err instanceof DOMException ? err.name : "";
       if (name === "NotAllowedError" || name === "SecurityError") {
         setCameraError(
@@ -132,6 +142,7 @@ export default function PhotoboothCameraModal({
 
   useEffect(() => {
     if (!open) {
+      cameraReqIdRef.current += 1;
       stopCamera();
       return;
     }
@@ -139,6 +150,7 @@ export default function PhotoboothCameraModal({
     setSelectedSlot(Math.min(Math.max(1, initialSlot), layoutSlots));
     void startCamera();
     return () => {
+      cameraReqIdRef.current += 1;
       stopCamera();
     };
   }, [open, initialSlot, layoutSlots, startCamera, stopCamera]);

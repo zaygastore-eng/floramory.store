@@ -111,7 +111,14 @@ function decodeBase64ToUint8Array(base64: string): Uint8Array {
 
 function isAllowedProxyPath(path: string): boolean {
   if (PROXY_PATHS.has(path)) return true;
-  return path.startsWith(STORAGE_OBJECT_PREFIX);
+  if (!path.startsWith(STORAGE_OBJECT_PREFIX)) return false;
+  if (/(\.\.|%2e|%2f|\\|\0)/i.test(path)) return false;
+  try {
+    const normalized = new URL(path, "https://supabase.local").pathname;
+    return normalized.startsWith(STORAGE_OBJECT_PREFIX);
+  } catch {
+    return false;
+  }
 }
 
 // Rate limit login (in-memory, per-IP)

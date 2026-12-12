@@ -356,6 +356,55 @@ async function sendWhatsAppOtp(
   }
 }
 
+async function signVaultMediaUrl(
+  admin: ReturnType<typeof createClient>,
+  rawUrl: unknown,
+  expiresInSeconds = 7200
+): Promise<string> {
+  const urlStr = String(rawUrl || "").trim();
+  if (!urlStr || !SUPABASE_URL) return urlStr;
+  try {
+    const parsed = new URL(urlStr);
+    const supabaseHost = new URL(SUPABASE_URL).host;
+    if (parsed.host !== supabaseHost) return urlStr;
+    const match = parsed.pathname.match(
+      /^\/storage\/v1\/object\/(?:public|sign)\/(vault-media|product-images)\/(.+)$/
+    );
+    if (!match) return urlStr;
+    const [, bucket, objectPath] = match;
+    if (bucket !== "vault-media" && !objectPath.startsWith("vault/")) return urlStr;
+    const { data, error } = await admin.storage
+      .from(bucket)
+      .createSignedUrl(decodeURIComponent(objectPath), expiresInSeconds);
+    if (error || !data?.signedUrl) return urlStr;
+    return data.signedUrl;
+  } catch {
+    return urlStr;
+  }
+}
+
+async function signedVaultProduct(
+  admin: ReturnType<typeof createClient>,
+  product: ProductRow
+): Promise<Record<string, unknown>> {
+  const base = vaultProduct(product);
+  const [fotoVault, audioUrl, videoUrl, vaultPhotos] = await Promise.all([
+    signVaultMediaUrl(admin, base.foto_vault),
+    signVaultMediaUrl(admin, base.audio_url),
+    signVaultMediaUrl(admin, base.video_url),
+    Array.isArray(base.vault_photos)
+      ? Promise.all(base.vault_photos.map((u) => signVaultMediaUrl(admin, u)))
+      : Promise.resolve([]),
+  ]);
+  return {
+    ...base,
+    foto_vault: fotoVault,
+    audio_url: audioUrl,
+    video_url: videoUrl,
+    vault_photos: vaultPhotos,
+  };
+}
+
 async function loadProduct(
   admin: ReturnType<typeof createClient>,
   productId: string
@@ -365,6 +414,7 @@ async function loadProduct(
     .select(PRODUCT_SELECT)
     .eq("id", productId)
     .eq("status", "active")
+    .is("deleted_at", null)
     .maybeSingle();
 
   if (error) {
@@ -407,7 +457,7 @@ async function handlePreview(
 
   if (authMode === "none") {
     payload.unlocked = true;
-    payload.product = vaultProduct(product);
+    payload.product = await signedVaultProduct(admin, product);
   }
 
   return json(req, payload);
@@ -549,7 +599,7 @@ async function handleOpen(
       return json(req, {
         ok: true,
         verified: true,
-        product: vaultProduct(product),
+        product: await signedVaultProduct(admin, product),
         token: await signUnlockToken(canonicalId),
       });
     }
@@ -643,7 +693,7 @@ async function handleOpen(
     return json(req, {
       ok: true,
       verified: true,
-      product: vaultProduct(product),
+      product: await signedVaultProduct(admin, product),
       token: await signUnlockToken(canonicalId),
     });
   }
