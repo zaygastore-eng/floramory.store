@@ -138,6 +138,7 @@ const ORDER_SELECT = [
   "status",
   "vault_submitted_at",
   "vault_pin_set",
+  "vault_secret_clue",
   "vault_setup_token",
   "vault_setup_expires_at",
   "vault_locked_at",
@@ -783,10 +784,43 @@ async function handleSave(
   if (closed) return closed;
 
   const orderId = String(result.order.id);
+  const secretClue = cleanText(body.vault_secret_clue, 120);
+  const rawSecretWord = String(body.vault_secret_word || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  const hasSecretWord = rawSecretWord.length > 0;
+  if (hasSecretWord) {
+    const words = rawSecretWord.split(" ").filter(Boolean);
+    if (rawSecretWord.length < 4 || rawSecretWord.length > 60) {
+      return json(
+        req,
+        { ok: false, message: "Kata rahasia harus terdiri dari 4–60 karakter." },
+        422
+      );
+    }
+    if (words.length > 3) {
+      return json(
+        req,
+        { ok: false, message: "Kata rahasia maksimal 3 kata agar mudah diingat penerima." },
+        422
+      );
+    }
+    if (secretClue.length < 3) {
+      return json(
+        req,
+        { ok: false, message: "Tuliskan pertanyaan petunjuk (clue) minimal 3 karakter." },
+        422
+      );
+    }
+  }
+
   const requestedPin = String(body.vault_pin || "").trim();
-  // PIN yang sudah diset dipakai ulang oleh RPC; edge hanya perlu
-  // mengirim PIN baru saat vault pertama kali dikunci.
-  const pin = /^\d{6}$/.test(requestedPin) ? requestedPin : generateSecurePin();
+  const pin = hasSecretWord
+    ? ""
+    : /^\d{6}$/.test(requestedPin)
+      ? requestedPin
+      : generateSecurePin();
 
   const personalMessage = cleanText(body.personal_message, MAX_MESSAGE_LENGTH);
   const audioMessage = cleanText(body.vault_audio_message, 600);
@@ -867,6 +901,8 @@ async function handleSave(
     p_skin: skin,
     p_hook_id: hookId,
     p_photobooth_config: photoboothConfig,
+    p_secret_clue: secretClue,
+    p_secret_word: rawSecretWord,
   });
 
   if (rpcError) {

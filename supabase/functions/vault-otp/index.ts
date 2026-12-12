@@ -74,6 +74,8 @@ const PRODUCT_SELECT = [
   "vault_audio_message",
   "video_url",
   "vault_pin_hash",
+  "vault_secret_clue",
+  "vault_secret_word_hash",
   "vault_otp_hash",
   "vault_otp_expires_at",
   "vault_otp_sent_at",
@@ -213,7 +215,7 @@ function maskWhatsApp(digits: string): string {
 }
 
 type ProductRow = Record<string, unknown>;
-type VaultAuthMode = "whatsapp_otp" | "pin" | "none";
+type VaultAuthMode = "passphrase" | "whatsapp_otp" | "pin" | "none";
 
 function publicProduct(product: ProductRow): Record<string, unknown> {
   return {
@@ -253,14 +255,26 @@ function vaultProduct(product: ProductRow): Record<string, unknown> {
   };
 }
 
+function hasSecretWord(product: ProductRow): boolean {
+  return Boolean(String(product.vault_secret_word_hash || "").trim());
+}
+
 function hasPin(product: ProductRow): boolean {
   return Boolean(String(product.vault_pin_hash || "").trim());
 }
 
 function getAuthMode(product: ProductRow): VaultAuthMode {
+  if (hasSecretWord(product)) return "passphrase";
   if (normalizeWhatsAppDigits(product.recipient_whatsapp)) return "whatsapp_otp";
   if (hasPin(product)) return "pin";
   return "none";
+}
+
+function normalizeSecretWord(value: unknown): string {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
 }
 
 function hasVault(product: ProductRow): boolean {
@@ -447,6 +461,11 @@ async function handlePreview(
     has_pin: authMode !== "none",
     has_vault: hasVault(product),
     locked,
+    ...(authMode === "passphrase"
+      ? {
+          secret_clue: String(product.vault_secret_clue || "").trim(),
+        }
+      : {}),
     ...(authMode === "whatsapp_otp"
       ? {
           masked_whatsapp: maskWhatsApp(waDigits),
@@ -575,12 +594,12 @@ async function handleOpen(
   const productId = normalizeProductId(body.product_id);
   if (!productId) return json(req, { ok: false, message: "ID produk tidak valid." }, 400);
 
-  const code = String(body.pin ?? body.otp_code ?? "").trim();
+  const code = String(body.passphrase ?? body.secret_word ?? body.pin ?? body.otp_code ?? "").trim();
   const token = String(body.token ?? "").trim();
   if (!code && !token) {
     return json(
       req,
-      { ok: false, verified: false, message: "Kode verifikasi atau sesi brankas wajib diisi." },
+      { ok: false, verified: false, message: "Kata rahasia atau kode verifikasi wajib diisi." },
       400
     );
   }
@@ -610,19 +629,30 @@ async function handleOpen(
           ok: false,
           verified: false,
           message:
-            authMode === "whatsapp_otp"
-              ? "Sesi brankas sudah kedaluwarsa. Minta kode OTP baru untuk membuka."
-              : "Sesi brankas sudah kedaluwarsa. Masukkan PIN kembali.",
+            authMode === "passphrase"
+              ? "Sesi brankas sudah kedaluwarsa. Masukkan kata rahasia kembali."
+              : authMode === "whatsapp_otp"
+                ? "Sesi brankas sudah kedaluwarsa. Minta kode OTP baru untuk membuka."
+                : "Sesi brankas sudah kedaluwarsa. Masukkan PIN kembali.",
         },
         401
       );
     }
   }
 
-  if (authMode === "whatsapp_otp" && !/^\d{6}$/.test(code)) {
+  if (authMode === "passphrase") {
+    const normalizedWord = normalizeSecretWord(code);
+    const wordCount = normalizedWord ? normalizedWord.split(" ").filter(Boolean).length : 0;
+    if (!normalizedWord || normalizedWord.length > 60 || wordCount > 3) {
+      return json(
+        req,
+        { ok: false, verified: false, message: "Kata rahasia maksimal 3 kata." },
+        400
+      );
+    }
+  } else if (authMode === "whatsapp_otp" && !/^\d{6}$/.test(code)) {
     return json(req, { ok: false, verified: false, message: "Kode OTP harus berupa 6 digit angka." }, 400);
-  }
-  if (authMode !== "whatsapp_otp" && !/^\d{4,6}$/.test(code)) {
+  } else if (authMode === "pin" && !/^\d{4,6}$/.test(code)) {
     return json(req, { ok: false, verified: false, message: "PIN harus berupa 4–6 digit angka." }, 400);
   }
 
@@ -644,7 +674,11 @@ async function handleOpen(
 
   let isMatch = false;
 
-  if (authMode === "whatsapp_otp") {
+  if (authMode === "passphrase") {
+    const expectedHash = String(product.vault_secret_word_hash || "").trim();
+    const submittedHash = await hashSecretCode(canonicalId, normalizeSecretWord(code));
+    isMatch = expectedHash.length === 64 && safeEqual(expectedHash, submittedHash);
+  } else if (authMode === "whatsapp_otp") {
     const expectedOtpHash = String(product.vault_otp_hash || "").trim();
     const expiresAtRaw = String(product.vault_otp_expires_at || "").trim();
     const expiresAt = expiresAtRaw ? new Date(expiresAtRaw).getTime() : 0;
@@ -670,7 +704,11 @@ async function handleOpen(
   }
 
   if (isMatch) {
-    if (authMode === "whatsapp_otp") {
+    if (authMode === "passphrase") {
+    const expectedHash = String(product.vault_secret_word_hash || "").trim();
+    const submittedHash = await hashSecretCode(canonicalId, normalizeSecretWord(code));
+    isMatch = expectedHash.length === 64 && safeEqual(expectedHash, submittedHash);
+  } else if (authMode === "whatsapp_otp") {
       // Atomik single-use: hanya berhasil jika hash OTP masih cocok dan belum dipakai request lain
       const { data: consumed, error: consumeError } = await admin.rpc("vault_consume_otp", {
         p_product_id: product.id,
@@ -730,9 +768,11 @@ async function handleOpen(
       attemptsRemaining: Math.max(0, attemptsRemaining),
       message: locked
         ? `Terlalu banyak percobaan salah. Brankas terkunci ${LOCK_MINUTES} menit.`
-        : authMode === "whatsapp_otp"
-          ? "Kode OTP tidak cocok. Periksa kembali pesan WhatsApp dari A Chapter."
-          : "PIN tidak cocok. Silakan periksa kembali angka di balik stiker gosok kartu kamu.",
+        : authMode === "passphrase"
+          ? "Kata rahasia tidak cocok. Periksa petunjuk di atas lalu coba lagi."
+          : authMode === "whatsapp_otp"
+            ? "Kode OTP tidak cocok. Periksa kembali pesan WhatsApp dari A Chapter."
+            : "PIN tidak cocok. Silakan periksa kembali angka di balik stiker gosok kartu kamu.",
     },
     locked ? 429 : 400
   );

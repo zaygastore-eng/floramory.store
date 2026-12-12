@@ -165,6 +165,9 @@ export default function VaultSetup() {
   const [uploadError, setUploadError] = useState("");
   const [saved, setSaved] = useState(false);
   const [savedPin, setSavedPin] = useState("");
+  const [secretClue, setSecretClue] = useState("");
+  const [secretWord, setSecretWord] = useState("");
+  const [secretWordConfirm, setSecretWordConfirm] = useState("");
   const [pinCopied, setPinCopied] = useState(false);
   const [vaultLocked, setVaultLocked] = useState(false);
   const [vaultExpired, setVaultExpired] = useState(false);
@@ -668,6 +671,10 @@ export default function VaultSetup() {
     setLetterStyle(prev => ({ ...prev, [key]: value }));
   };
 
+  const normalizedSecretWord = secretWord.trim().toLowerCase().replace(/\s+/g, " ");
+  const secretWordCount = normalizedSecretWord ? normalizedSecretWord.split(" ").filter(Boolean).length : 0;
+  const normalizedSecretConfirm = secretWordConfirm.trim().toLowerCase().replace(/\s+/g, " ");
+
   const validateForLock = (): boolean => {
     if (photos.length === 0) {
       setUploadError("Unggah minimal satu foto untuk kolase kenangan Anda.");
@@ -677,12 +684,20 @@ export default function VaultSetup() {
       setUploadError("Tuliskan nama momen custom, misalnya “Perpisahan SMA”.");
       return false;
     }
-    if (!/^\d{6}$/.test(customPin)) {
-      setUploadError("PIN rahasia wajib terdiri dari 6 digit angka.");
+    if (secretClue.trim().length < 3) {
+      setUploadError("Tuliskan pertanyaan petunjuk (clue) minimal 3 karakter agar penerima tahu jawabannya.");
       return false;
     }
-    if (pinConfirm !== customPin) {
-      setUploadError("Ulangi PIN belum sama. Periksa kembali 6 digit PIN Anda.");
+    if (normalizedSecretWord.length < 4 || normalizedSecretWord.length > 60) {
+      setUploadError("Kata rahasia wajib terdiri dari 4–60 karakter.");
+      return false;
+    }
+    if (secretWordCount > 3) {
+      setUploadError("Kata rahasia maksimal 3 kata agar mudah diingat dan diketik penerima.");
+      return false;
+    }
+    if (normalizedSecretConfirm !== normalizedSecretWord) {
+      setUploadError("Ulangi kata rahasia belum sama. Periksa kembali kedua kolom.");
       return false;
     }
     if (audioSource === "spotify" && spotifyUrl.trim() && !parseSpotifyEmbedUrl(spotifyUrl)) {
@@ -720,7 +735,8 @@ export default function VaultSetup() {
         audio_durasi: audioSource === "spotify" ? 0 : audioDuration,
         vault_audio_message: audioMessage,
         video_url: videoUrl.trim(),
-        vault_pin: customPin.trim(),
+        vault_secret_clue: secretClue.trim(),
+        vault_secret_word: normalizedSecretWord,
       });
       if (!result.ok) {
         if (result.expired) {
@@ -2081,77 +2097,78 @@ export default function VaultSetup() {
                 </div>
               </section>
 
-              {/* MANDATORY PIN */}
+              {/* MANDATORY SECRET WORD */}
               <section className="vault-setup-card vault-pin-mandatory-card">
                 <div className="card-step-badge">WAJIB · KEAMANAN</div>
-                <h2 className="vault-setup-card-title">PIN Rahasia Penerima</h2>
+                <h2 className="vault-setup-card-title">Kata Rahasia Pembuka Brankas</h2>
                 <p className="vault-setup-card-sub">
-                  Setiap brankas wajib punya PIN 6 digit. PIN ini dicetak pada kartu ucapan
-                  fisik di dalam boks kado — tanpa PIN, penerima tidak dapat membuka kenangan.
+                  Buat pertanyaan petunjuk &amp; kata rahasia singkat (<strong>maksimal 3 kata</strong>)
+                  yang hanya diketahui Anda dan penerima. Saat penerima memindai QR, mereka cukup menjawab
+                  kata rahasia ini — tanpa kartu PIN gosok.
                 </p>
 
                 <div className="vault-pin-config-grid">
-                  <label htmlFor="vault-pin-input" className="vault-file-label">
-                    PIN 6 digit
-                  </label>
-                  <div className="vault-pin-input-row">
-                    <input
-                      id="vault-pin-input"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="new-password"
-                      maxLength={6}
-                      value={customPin}
-                      onChange={e => setCustomPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                      placeholder="Contoh: 140226"
-                      className="form-input vault-pin-config-input"
-                    />
-                    <button
-                      type="button"
-                      className="vault-pin-ghost-btn"
-                      onClick={generatePin}
-                      title="Buat PIN acak yang aman"
-                    >
-                      <RefreshCw aria-hidden="true" />
-                      Acak
-                    </button>
-                    <button
-                      type="button"
-                      className="vault-pin-ghost-btn"
-                      onClick={copyPin}
-                      disabled={!customPin}
-                    >
-                      <Copy aria-hidden="true" />
-                      {pinCopied ? "Tersalin" : "Salin"}
-                    </button>
-                  </div>
-
-                  <label htmlFor="vault-pin-confirm" className="vault-file-label">
-                    Ulangi PIN
+                  <label htmlFor="vault-secret-clue" className="vault-file-label">
+                    Pertanyaan Petunjuk (Clue)
                   </label>
                   <input
-                    id="vault-pin-confirm"
+                    id="vault-secret-clue"
                     type="text"
-                    inputMode="numeric"
-                    autoComplete="new-password"
-                    maxLength={6}
-                    value={pinConfirm}
-                    onChange={e => setPinConfirm(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    placeholder="Ketik ulang 6 digit PIN"
-                    className="form-input vault-pin-config-input"
+                    maxLength={120}
+                    value={secretClue}
+                    onChange={e => setSecretClue(e.target.value)}
+                    placeholder="Contoh: Nama tempat pertama kali kita ketemu?"
+                    className="form-input"
+                  />
+
+                  <label htmlFor="vault-secret-word" className="vault-file-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span>Kata Rahasia (Maks. 3 Kata)</span>
+                    <span style={{ fontSize: "0.75rem", color: secretWordCount > 3 ? "#b91c1c" : "#6d5a52" }}>
+                      {secretWordCount} / 3 kata
+                    </span>
+                  </label>
+                  <input
+                    id="vault-secret-word"
+                    type="text"
+                    autoComplete="off"
+                    maxLength={60}
+                    value={secretWord}
+                    onChange={e => setSecretWord(e.target.value)}
+                    placeholder="Contoh: kopi kenangan (min. 4 karakter, maks. 3 kata)"
+                    className="form-input"
+                  />
+
+                  <label htmlFor="vault-secret-word-confirm" className="vault-file-label">
+                    Ulangi Kata Rahasia
+                  </label>
+                  <input
+                    id="vault-secret-word-confirm"
+                    type="text"
+                    autoComplete="off"
+                    maxLength={60}
+                    value={secretWordConfirm}
+                    onChange={e => setSecretWordConfirm(e.target.value)}
+                    placeholder="Ketik ulang kata rahasia yang sama"
+                    className="form-input"
                   />
                 </div>
 
-                {pinConfirm.length === 6 && customPin.length === 6 && pinConfirm !== customPin && (
+                {secretWordCount > 3 && (
                   <p className="vault-pin-mismatch" role="alert">
-                    PIN belum sama. Periksa kembali kedua kolom sebelum mengunci.
+                    Kata rahasia terlalu panjang ({secretWordCount} kata). Maksimal 3 kata saja.
+                  </p>
+                )}
+
+                {normalizedSecretConfirm.length > 0 && normalizedSecretWord.length > 0 && normalizedSecretConfirm !== normalizedSecretWord && (
+                  <p className="vault-pin-mismatch" role="alert">
+                    Kata rahasia belum sama. Periksa kembali kedua kolom sebelum mengunci.
                   </p>
                 )}
 
                 <p className="drop-hint vault-pin-note">
                   <ShieldCheck aria-hidden="true" />
-                  PIN tidak dapat diubah setelah brankas dikunci. Atelier hanya dapat mencetak
-                  ulang PIN yang sama dari panel Admin.
+                  Huruf besar/kecil tidak berpengaruh saat penerima mengetik jawaban. Brankas akan
+                  terkunci 15 menit jika salah menebak 5 kali.
                 </p>
               </section>
 

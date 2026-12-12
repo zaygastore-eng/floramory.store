@@ -572,11 +572,12 @@ export async function verifyVaultPin(
   };
 }
 
-export type VaultAuthMode = "whatsapp_otp" | "pin" | "none";
+export type VaultAuthMode = "passphrase" | "whatsapp_otp" | "pin" | "none";
 
 export interface VaultPreviewResult {
   product: Product;
   authMode: VaultAuthMode;
+  secretClue?: string;
   maskedWhatsapp?: string;
   cooldownSeconds?: number;
   hasPin: boolean;
@@ -586,7 +587,7 @@ export interface VaultPreviewResult {
 }
 
 /**
- * Metadata brankas yang aman ditampilkan sebelum verifikasi OTP/PIN.
+ * Metadata brankas yang aman ditampilkan sebelum verifikasi Kata Rahasia / OTP / PIN.
  * Isi surat/media hanya ikut jika produk memang tidak terkunci.
  */
 export async function fetchVaultPreview(productId: string): Promise<VaultPreviewResult | null> {
@@ -594,7 +595,7 @@ export async function fetchVaultPreview(productId: string): Promise<VaultPreview
   if (data.ok !== true || !isRecord(data.product)) return null;
   const rawMode = String(data.auth_mode || "");
   const authMode: VaultAuthMode =
-    rawMode === "whatsapp_otp" || rawMode === "pin" || rawMode === "none"
+    rawMode === "passphrase" || rawMode === "whatsapp_otp" || rawMode === "pin" || rawMode === "none"
       ? rawMode
       : data.has_pin === true
         ? "pin"
@@ -602,6 +603,9 @@ export async function fetchVaultPreview(productId: string): Promise<VaultPreview
   return {
     product: normalizeProduct(data.product as Partial<Product>),
     authMode,
+    ...(typeof data.secret_clue === "string" && data.secret_clue
+      ? { secretClue: data.secret_clue }
+      : {}),
     ...(typeof data.masked_whatsapp === "string" && data.masked_whatsapp
       ? { maskedWhatsapp: data.masked_whatsapp }
       : {}),
@@ -657,11 +661,12 @@ export interface VaultOpenResult {
  */
 export async function openVault(
   productId: string,
-  options: { pin?: string; token?: string }
+  options: { passphrase?: string; pin?: string; token?: string }
 ): Promise<VaultOpenResult> {
   const data = await callVaultPin({
     action: "open",
     product_id: productId,
+    ...(options.passphrase ? { passphrase: options.passphrase } : {}),
     ...(options.pin ? { pin: options.pin } : {}),
     ...(options.token ? { token: options.token } : {}),
   });
@@ -914,6 +919,8 @@ export async function saveVaultSetup(
     vault_audio_message?: string;
     video_url: string;
     vault_pin?: string;
+    vault_secret_clue?: string;
+    vault_secret_word?: string;
   }
 ): Promise<{
   ok: boolean;

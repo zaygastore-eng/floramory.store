@@ -48,6 +48,8 @@ export default function VaultExperience({
   // OTP / PIN Unlock state
   const [vaultUnlocked, setVaultUnlocked] = useState(Boolean(previewData));
   const [authMode, setAuthMode] = useState<VaultAuthMode>("pin");
+  const [secretClue, setSecretClue] = useState("");
+  const [secretWordInput, setSecretWordInput] = useState("");
   const [maskedWhatsapp, setMaskedWhatsapp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
@@ -125,6 +127,8 @@ export default function VaultExperience({
       setError(false);
       setVaultUnlocked(false);
       setPinDigits(["", "", "", "", "", ""]);
+      setSecretClue("");
+      setSecretWordInput("");
       setPinMessage("");
       setOtpSent(false);
       setOtpCooldown(0);
@@ -138,6 +142,7 @@ export default function VaultExperience({
       let current = preview.product;
       setProduct(current);
       setAuthMode(preview.authMode);
+      setSecretClue(preview.secretClue || "");
       setMaskedWhatsapp(preview.maskedWhatsapp || "");
       setPinLocked(preview.locked);
       if (preview.cooldownSeconds && preview.cooldownSeconds > 0) {
@@ -263,21 +268,38 @@ export default function VaultExperience({
   const handleVerifyPin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!product) return;
+
+    const isPassphrase = authMode === "passphrase";
+    const normalizedPassphrase = secretWordInput.trim().toLowerCase().replace(/\s+/g, " ");
+    const passphraseWords = normalizedPassphrase ? normalizedPassphrase.split(" ").filter(Boolean).length : 0;
     const pin = pinDigits.join("");
-    if (authMode === "whatsapp_otp" ? !/^\d{6}$/.test(pin) : !/^\d{4,6}$/.test(pin)) return;
+
+    if (isPassphrase) {
+      if (!normalizedPassphrase || passphraseWords > 3) {
+        setPinMessage("Masukkan kata rahasia (maksimal 3 kata).");
+        return;
+      }
+    } else if (authMode === "whatsapp_otp" ? !/^\d{6}$/.test(pin) : !/^\d{4,6}$/.test(pin)) {
+      return;
+    }
 
     setPinBusy(true);
     setPinMessage("");
     setPinLocked(false);
 
     try {
-      const res = await openVault(product.id, { pin });
+      const res = await openVault(
+        product.id,
+        isPassphrase ? { passphrase: normalizedPassphrase } : { pin }
+      );
       if (!res.ok || !res.verified) {
         setPinMessage(
           res.message ||
-            (authMode === "whatsapp_otp"
-              ? "Kode OTP tidak sesuai. Periksa kembali pesan WhatsApp Anda."
-              : "PIN rahasia tidak sesuai. Periksa kartu ucapan.")
+            (isPassphrase
+              ? "Kata rahasia tidak cocok. Periksa petunjuk di atas lalu coba lagi."
+              : authMode === "whatsapp_otp"
+                ? "Kode OTP tidak sesuai. Periksa kembali pesan WhatsApp Anda."
+                : "PIN rahasia tidak sesuai. Periksa kartu ucapan.")
         );
         setPinLocked(Boolean(res.locked));
         return;
@@ -295,9 +317,11 @@ export default function VaultExperience({
       setPinMessage(
         err instanceof Error
           ? err.message
-          : authMode === "whatsapp_otp"
-            ? "Terjadi kesalahan saat memverifikasi OTP."
-            : "Terjadi kesalahan saat memeriksa PIN."
+          : isPassphrase
+            ? "Terjadi kesalahan saat memeriksa kata rahasia."
+            : authMode === "whatsapp_otp"
+              ? "Terjadi kesalahan saat memverifikasi OTP."
+              : "Terjadi kesalahan saat memeriksa PIN."
       );
     } finally {
       setPinBusy(false);
@@ -395,24 +419,71 @@ export default function VaultExperience({
       : "Dengarkan dengan saksama suara yang dirangkai untuk menemani babak terindah hidupmu.";
 
   const isWhatsappOtp = authMode === "whatsapp_otp";
+  const isPassphrase = authMode === "passphrase";
+  const secretWordCount = secretWordInput.trim()
+    ? secretWordInput.trim().split(/\s+/).filter(Boolean).length
+    : 0;
 
   const pinCard = (
     <div
       className={`vault-pin-card${isCelebration ? " celebration-pin-card" : ""}`}
       role="dialog"
-      aria-label={isWhatsappOtp ? "Verifikasi OTP WhatsApp Brankas" : "Verifikasi PIN Brankas"}
+      aria-label={
+        isPassphrase
+          ? "Verifikasi Kata Rahasia Brankas"
+          : isWhatsappOtp
+            ? "Verifikasi OTP WhatsApp Brankas"
+            : "Verifikasi PIN Brankas"
+      }
     >
       <div className="vault-pin-icon" aria-hidden="true">🔒</div>
       <h2 className="vault-pin-heading">
-        {isWhatsappOtp ? "Verifikasi WhatsApp Penerima" : "Brankas Memori Terkunci"}
+        {isPassphrase
+          ? "Masukkan Kata Rahasia"
+          : isWhatsappOtp
+            ? "Verifikasi WhatsApp Penerima"
+            : "Brankas Memori Terkunci"}
       </h2>
       <p className="vault-pin-desc">
-        {isWhatsappOtp
-          ? `Untuk menjaga privasi kenangan dari ${sender}, kirim kode OTP 6 digit ke WhatsApp penerima (${maskedWhatsapp || "terdaftar"}).`
-          : isCelebration
-            ? `Masukkan 6 digit PIN dari kartu ucapan fisik untuk membuka ${moment?.name.toLowerCase() || "momen"} yang disiapkan ${sender}.`
-            : "Karya botani ini membawa pesan pribadi rahasia. Masukkan 6 digit PIN dari kartu ucapan fisik untuk membuka memori Anda."}
+        {isPassphrase
+          ? `Brankas kenangan dari ${sender} dijaga dengan kata rahasia pribadi.`
+          : isWhatsappOtp
+            ? `Untuk menjaga privasi kenangan dari ${sender}, kirim kode OTP 6 digit ke WhatsApp penerima (${maskedWhatsapp || "terdaftar"}).`
+            : isCelebration
+              ? `Masukkan 6 digit PIN dari kartu ucapan fisik untuk membuka ${moment?.name.toLowerCase() || "momen"} yang disiapkan ${sender}.`
+              : "Karya botani ini membawa pesan pribadi rahasia. Masukkan 6 digit PIN dari kartu ucapan fisik untuk membuka memori Anda."}
       </p>
+
+      {isPassphrase && secretClue && (
+        <div
+          style={{
+            width: "100%",
+            margin: "0 0 1rem",
+            padding: "0.85rem 1rem",
+            borderRadius: "12px",
+            background: "rgba(197, 168, 128, 0.14)",
+            border: "1px solid rgba(197, 168, 128, 0.42)",
+            textAlign: "center",
+          }}
+        >
+          <span
+            style={{
+              display: "block",
+              fontSize: "0.68rem",
+              fontWeight: 700,
+              letterSpacing: "0.14em",
+              textTransform: "uppercase",
+              opacity: 0.72,
+              marginBottom: "0.28rem",
+            }}
+          >
+            Petunjuk dari {sender}
+          </span>
+          <strong style={{ fontSize: "0.96rem", lineHeight: 1.45 }}>
+            “{secretClue}”
+          </strong>
+        </div>
+      )}
 
       {isWhatsappOtp && (
         <div style={{ width: "100%", marginBottom: "1rem" }}>
@@ -444,28 +515,66 @@ export default function VaultExperience({
       )}
 
       <form onSubmit={handleVerifyPin} className="vault-pin-form">
-        <div className="vault-pin-inputs">
-          {Array.from({ length: 6 }, (_, i) => (
+        {isPassphrase ? (
+          <div style={{ width: "100%", marginBottom: "0.85rem" }}>
             <input
-              key={i}
-              ref={el => { pinInputRefs.current[i] = el; }}
-              type="tel"
-              inputMode="numeric"
-              autoComplete={i === 0 ? "one-time-code" : "off"}
-              maxLength={1}
-              className="vault-pin-digit"
-              value={pinDigits[i]}
-              onChange={e => handlePinDigitChange(i, e.target.value)}
-              onKeyDown={e => {
-                if (e.key === "Backspace" && !pinDigits[i] && i > 0) {
-                  pinInputRefs.current[i - 1]?.focus();
-                }
+              type="text"
+              autoComplete="off"
+              maxLength={60}
+              value={secretWordInput}
+              onChange={(e) => {
+                setSecretWordInput(e.target.value);
+                setPinMessage("");
               }}
-              onPaste={handlePinPaste}
-              aria-label={isWhatsappOtp ? `Digit OTP ke-${i + 1}` : `Digit PIN ke-${i + 1}`}
+              placeholder="Ketik kata rahasia (maks. 3 kata)..."
+              aria-label="Kata rahasia pembuka brankas"
+              className="form-input"
+              style={{
+                width: "100%",
+                textAlign: "center",
+                fontSize: "1rem",
+                padding: "0.8rem 1rem",
+                borderRadius: "12px",
+              }}
             />
-          ))}
-        </div>
+            <span
+              style={{
+                display: "block",
+                marginTop: "0.35rem",
+                fontSize: "0.74rem",
+                textAlign: "center",
+                color: secretWordCount > 3 ? "#b91c1c" : "rgba(117, 108, 100, 0.9)",
+              }}
+            >
+              {secretWordCount > 3
+                ? `Maksimal 3 kata (${secretWordCount}/3)`
+                : "Huruf besar/kecil tidak berpengaruh"}
+            </span>
+          </div>
+        ) : (
+          <div className="vault-pin-inputs">
+            {Array.from({ length: 6 }, (_, i) => (
+              <input
+                key={i}
+                ref={el => { pinInputRefs.current[i] = el; }}
+                type="tel"
+                inputMode="numeric"
+                autoComplete={i === 0 ? "one-time-code" : "off"}
+                maxLength={1}
+                className="vault-pin-digit"
+                value={pinDigits[i]}
+                onChange={e => handlePinDigitChange(i, e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === "Backspace" && !pinDigits[i] && i > 0) {
+                    pinInputRefs.current[i - 1]?.focus();
+                  }
+                }}
+                onPaste={handlePinPaste}
+                aria-label={isWhatsappOtp ? `Digit OTP ke-${i + 1}` : `Digit PIN ke-${i + 1}`}
+              />
+            ))}
+          </div>
+        )}
 
         {pinMessage && (
           <p role="alert" className={`vault-pin-message${pinLocked ? " locked" : ""}`}>
@@ -475,29 +584,41 @@ export default function VaultExperience({
 
         <button
           type="submit"
-          disabled={pinBusy || pinDigits.filter(Boolean).length < (isWhatsappOtp || isCelebration ? 6 : 4)}
+          disabled={
+            pinBusy ||
+            pinLocked ||
+            (isPassphrase
+              ? !secretWordInput.trim() || secretWordCount > 3
+              : pinDigits.filter(Boolean).length < (isWhatsappOtp || isCelebration ? 6 : 4))
+          }
           className="hero-cta hero-cta-primary vault-pin-submit"
         >
           {pinBusy
             ? "Memverifikasi..."
-            : isWhatsappOtp
-              ? "VERIFIKASI & BUKA BRANKAS →"
-              : "BUKA BRANKAS MEMORI →"}
+            : isPassphrase
+              ? "BUKA BRANKAS MEMORI →"
+              : isWhatsappOtp
+                ? "VERIFIKASI & BUKA BRANKAS →"
+                : "BUKA BRANKAS MEMORI →"}
         </button>
 
         <a
           href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
-            isWhatsappOtp
-              ? `Halo A Chapter, saya butuh bantuan OTP WhatsApp untuk membuka Memory Vault produk ID ${product.id}.`
-              : `Halo A Chapter, kartu kado saya untuk produk ID ${product.id} tidak terbaca. Mohon bantuan PIN.`
+            isPassphrase
+              ? `Halo A Chapter, saya butuh bantuan membuka Memory Vault produk ID ${product.id}.`
+              : isWhatsappOtp
+                ? `Halo A Chapter, saya butuh bantuan OTP WhatsApp untuk membuka Memory Vault produk ID ${product.id}.`
+                : `Halo A Chapter, kartu kado saya untuk produk ID ${product.id} tidak terbaca. Mohon bantuan PIN.`
           )}`}
           target="_blank"
           rel="noopener noreferrer"
           className="vault-pin-help-link"
         >
-          {isWhatsappOtp
-            ? "Nomor WhatsApp berubah atau kode tidak masuk? Bantuan Concierge"
-            : "PIN tidak terbaca atau hilang? Bantuan WhatsApp"}
+          {isPassphrase
+            ? "Lupa kata rahasia? Tanyakan ke pengirim atau hubungi Concierge"
+            : isWhatsappOtp
+              ? "Nomor WhatsApp berubah atau kode tidak masuk? Bantuan Concierge"
+              : "PIN tidak terbaca atau hilang? Bantuan WhatsApp"}
         </a>
       </form>
     </div>
