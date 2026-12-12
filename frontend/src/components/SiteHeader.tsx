@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import BrandLogo from "@/components/BrandLogo";
 import { fetchWhatsAppNumber } from "@/lib/api";
 import { normalizeWhatsApp } from "@/lib/site";
@@ -72,14 +72,14 @@ export default function SiteHeader({ variant = "default" }: { variant?: "default
         className={`fm-nav${variant === "overlay" ? ` fm-nav--overlay${scrolled ? " is-scrolled" : ""}` : ""}`}
         aria-label="Navigasi utama"
       >
-        <a href="/" className="nav-logo logo-link" aria-label="A Chapter beranda">
+        <Link href="/" className="nav-logo logo-link" aria-label="A Chapter beranda">
           <BrandLogo variant={variant === "overlay" && !scrolled ? "light" : "burgundy"} />
-        </a>
+        </Link>
 
         <ul className="nav-links">
           {navLinks.map(({ href, label }) => (
             <li key={href}>
-              <a href={href}>{label}</a>
+              {href.includes("#") ? <a href={href}>{label}</a> : <Link href={href}>{label}</Link>}
             </li>
           ))}
         </ul>
@@ -129,9 +129,9 @@ export default function SiteHeader({ variant = "default" }: { variant?: "default
           }}
         >
           <div className="nav-drawer-header">
-            <a href="/" className="nav-logo logo-link" aria-label="A Chapter beranda" onClick={closeMenu}>
+            <Link href="/" className="nav-logo logo-link" aria-label="A Chapter beranda" onClick={closeMenu}>
               <BrandLogo />
-            </a>
+            </Link>
             <button type="button" className="nav-drawer-close" onClick={closeMenu} aria-label="Tutup menu">
               <span aria-hidden="true">✕</span>
             </button>
@@ -139,11 +139,15 @@ export default function SiteHeader({ variant = "default" }: { variant?: "default
           <ul className="nav-drawer-links">
             {navLinks.map(({ href, label }) => (
               <li key={href}>
-                <a href={href} onClick={closeMenu}>{label}</a>
+                {href.includes("#") ? (
+                  <a href={href} onClick={closeMenu}>{label}</a>
+                ) : (
+                  <Link href={href} onClick={closeMenu}>{label}</Link>
+                )}
               </li>
             ))}
             <li>
-              <a href="/pre-order" onClick={closeMenu}>Pre-Order Karya</a>
+              <Link href="/pre-order" onClick={closeMenu}>Pre-Order Karya</Link>
             </li>
             <li>
               <a

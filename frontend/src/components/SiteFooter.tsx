@@ -38,6 +38,7 @@ export default function SiteFooter() {
             <h2 className="atelier-footer-title">NAVIGASI</h2>
             <ul className="atelier-footer-links">
               <li><Link href="/shop">The Chapters · Katalog</Link></li>
+              <li><Link href="/about">Tentang Atelier</Link></li>
               <li><Link href="/smart-qr-vault">Smart QR Memory Vault</Link></li>
               <li><Link href="/pre-order">Pre-Order Karya</Link></li>
               <li><Link href="/cek-pesanan">Cek Status Pesanan</Link></li>
@@ -55,7 +56,7 @@ export default function SiteFooter() {
         </div>
 
         <div className="atelier-footer-bottom">
-          <span>© 2026 A Chapter Atelier. All Rights Reserved.</span>
+          <span>© {new Date().getFullYear()} A Chapter Atelier. All Rights Reserved.</span>
           <span className="atelier-footer-colophon">Preserved for Eternity · Surabaya, Indonesia</span>
         </div>
       </div>

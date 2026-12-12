@@ -670,24 +670,32 @@ async function handleOpen(
   }
 
   if (isMatch) {
-    const updatePayload: Record<string, unknown> = {
-      pin_attempts: 0,
-      pin_locked_until: null,
-    };
     if (authMode === "whatsapp_otp") {
-      // One-time use: hapus hash OTP setelah berhasil dipakai
-      updatePayload.vault_otp_hash = null;
-      updatePayload.vault_otp_expires_at = null;
-    }
-
-    const { error: resetError } = await admin
-      .from("products")
-      .update(updatePayload)
-      .eq("id", product.id);
-
-    if (resetError) {
-      console.error("[VAULT_OTP_ERROR] Could not reset attempts:", resetError.message);
-      return json(req, { ok: false, verified: false, message: "Gagal menyimpan verifikasi." }, 500);
+      // Atomik single-use: hanya berhasil jika hash OTP masih cocok dan belum dipakai request lain
+      const { data: consumed, error: consumeError } = await admin.rpc("vault_consume_otp", {
+        p_product_id: product.id,
+        p_expected_hash: String(product.vault_otp_hash || "").trim(),
+      });
+      if (consumeError) {
+        console.error("[VAULT_OTP_ERROR] Could not consume OTP:", consumeError.message);
+        return json(req, { ok: false, verified: false, message: "Gagal menyimpan verifikasi." }, 500);
+      }
+      if (!consumed) {
+        return json(
+          req,
+          { ok: false, verified: false, message: "Kode OTP sudah digunakan atau kedaluwarsa. Minta kode baru." },
+          400
+        );
+      }
+    } else {
+      const { error: resetError } = await admin
+        .from("products")
+        .update({ pin_attempts: 0, pin_locked_until: null })
+        .eq("id", product.id);
+      if (resetError) {
+        console.error("[VAULT_OTP_ERROR] Could not reset attempts:", resetError.message);
+        return json(req, { ok: false, verified: false, message: "Gagal menyimpan verifikasi." }, 500);
+      }
     }
 
     return json(req, {
@@ -698,24 +706,20 @@ async function handleOpen(
     });
   }
 
-  const nextAttempts = attempts + 1;
-  const locked = nextAttempts >= MAX_ATTEMPTS;
-  const lockedUntil = locked
-    ? new Date(Date.now() + LOCK_MINUTES * 60 * 1000).toISOString()
-    : null;
+  // Atomik increment & lockout (SELECT ... FOR UPDATE) untuk mencegah brute-force paralel
+  const { data: attemptResult, error: attemptError } = await admin.rpc("vault_record_failed_attempt", {
+    p_product_id: product.id,
+    p_max_attempts: MAX_ATTEMPTS,
+    p_lock_minutes: LOCK_MINUTES,
+  });
 
-  const { error: updateError } = await admin
-    .from("products")
-    .update({
-      pin_attempts: nextAttempts,
-      pin_locked_until: lockedUntil,
-    })
-    .eq("id", product.id);
-
-  if (updateError) {
-    console.error("[VAULT_OTP_ERROR] Could not update attempts:", updateError.message);
+  if (attemptError) {
+    console.error("[VAULT_OTP_ERROR] Could not update attempts:", attemptError.message);
     return json(req, { ok: false, verified: false, message: "Gagal mencatat percobaan verifikasi." }, 500);
   }
+
+  const locked = Boolean((attemptResult as Record<string, unknown> | null)?.locked);
+  const attemptsRemaining = Number((attemptResult as Record<string, unknown> | null)?.attempts_remaining ?? 0);
 
   return json(
     req,
@@ -723,7 +727,7 @@ async function handleOpen(
       ok: false,
       verified: false,
       locked,
-      attemptsRemaining: Math.max(0, MAX_ATTEMPTS - nextAttempts),
+      attemptsRemaining: Math.max(0, attemptsRemaining),
       message: locked
         ? `Terlalu banyak percobaan salah. Brankas terkunci ${LOCK_MINUTES} menit.`
         : authMode === "whatsapp_otp"

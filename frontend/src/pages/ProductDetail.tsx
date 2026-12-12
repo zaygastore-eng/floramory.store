@@ -99,6 +99,15 @@ export default function ProductDetail() {
     return () => observer.disconnect();
   }, [product]);
 
+  useEffect(() => {
+    if (!isLightboxOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsLightboxOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isLightboxOpen]);
+
   if (loading) {
     return (
       <div className="subpage-wrapper public-v2">
@@ -558,7 +567,7 @@ export default function ProductDetail() {
       )}
 
       {/* Full-Screen Lightbox Modal */}
-      {isLightboxOpen && (
+      {isLightboxOpen && selectedImage.src && (
         <div
           className="lightbox-modal open"
           role="dialog"

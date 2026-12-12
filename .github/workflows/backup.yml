@@ -12,33 +12,40 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
     steps:
-      - name: Skip when secret is not configured
-        if: env.SUPABASE_DB_URL == ''
+      - name: Skip when secrets are not configured
+        if: env.SUPABASE_DB_URL == '' || env.BACKUP_ENCRYPTION_KEY == ''
         run: |
-          echo "SUPABASE_DB_URL belum diatur. Tambahkan secret berisi connection string"
-          echo "Postgres Supabase (mode Session/Direct, sslmode=require) untuk mengaktifkan backup."
+          echo "SUPABASE_DB_URL atau BACKUP_ENCRYPTION_KEY belum diatur."
+          echo "Tambahkan kedua secret untuk mengaktifkan backup terenkripsi AES-256."
 
       - name: Install PostgreSQL client
-        if: env.SUPABASE_DB_URL != ''
+        if: env.SUPABASE_DB_URL != '' && env.BACKUP_ENCRYPTION_KEY != ''
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client
+          sudo apt-get install -y postgresql-client openssl
 
-      - name: Dump database
-        if: env.SUPABASE_DB_URL != ''
+      - name: Dump & encrypt database
+        if: env.SUPABASE_DB_URL != '' && env.BACKUP_ENCRYPTION_KEY != ''
         run: |
           mkdir -p backups
+          DUMP_FILE="backups/achapter-$(date +%Y-%m-%d).dump"
           pg_dump "$SUPABASE_DB_URL" \
             --no-owner \
             --no-privileges \
             --format=custom \
-            --file="backups/achapter-$(date +%Y-%m-%d).dump"
+            --file="$DUMP_FILE"
+          openssl enc -aes-256-cbc -pbkdf2 -salt \
+            -in "$DUMP_FILE" \
+            -out "${DUMP_FILE}.enc" \
+            -pass env:BACKUP_ENCRYPTION_KEY
+          rm -f "$DUMP_FILE"
 
-      - name: Upload artifact
-        if: env.SUPABASE_DB_URL != ''
+      - name: Upload encrypted artifact
+        if: env.SUPABASE_DB_URL != '' && env.BACKUP_ENCRYPTION_KEY != ''
         uses: actions/upload-artifact@v4
         with:
           name: db-backup-${{ github.run_id }}
-          path: backups/
+          path: backups/*.enc
           retention-days: 30

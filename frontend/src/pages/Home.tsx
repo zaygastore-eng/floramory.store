@@ -324,10 +324,10 @@ export default function Home() {
                 <h1 className="lp-hero-title lp-hero-title-text">{heroConfig.headline}</h1>
               </>
             ) : (
-              <h1 className="lp-hero-title" aria-label="Where Every Flowers Tells Your Chapter">
+              <h1 className="lp-hero-title" aria-label="Where Every Flower Tells Your Chapter">
                 <img
                   src="/landing/hero-title-lockup.webp"
-                  alt="Where Every Flowers Tells Your Chapter"
+                  alt="Where Every Flower Tells Your Chapter"
                   className="lp-hero-title-image"
                   width="2829"
                   height="535"
