@@ -489,7 +489,7 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
     const handleActivateVideo = () => {
       pauseAudioNow();
       setVideoActivated(true);
-      if (mode === "demo") {
+      if (mode === "demo" && videoMedia.url === "demo") {
         setDemoVideoPlaying(true);
       } else {
         window.requestAnimationFrame(() => {
@@ -885,7 +885,7 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
                 </div>
 
                 <div className="vsx-video-card">
-                  {mode === "demo" ? (
+                  {mode === "demo" && videoMedia.url === "demo" ? (
                     <div
                       className={`vsx-video-poster-box${demoVideoPlaying ? " is-playing" : ""}`}
                     >

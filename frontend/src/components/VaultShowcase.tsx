@@ -432,7 +432,7 @@ export default function VaultShowcase() {
                         embedUrl: null,
                         isAudio: false,
                         isVideo: true,
-                        url: "demo",
+                        url: "/landing/a-chapter-demo.mp4",
                       }}
                       demoVideoPoster={videoTab?.posterUrl || "/landing/polaroid-3.webp"}
                       initialStage="opening"
