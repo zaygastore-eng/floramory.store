@@ -49,6 +49,7 @@ export interface GroupCommissionWhatsAppItem {
   qty: number;
   colorPalette: string;
   initial: string;
+  videoAddon?: boolean;
 }
 
 export function formatGroupCommissionWhatsApp(params: {
@@ -64,7 +65,8 @@ export function formatGroupCommissionWhatsApp(params: {
   const lines = params.items.map((item, index) => {
     const qtyLabel = item.qty > 1 ? `${item.qty}× ` : "";
     const initial = item.initial.trim() ? ` (Inisial: ${item.initial.trim()})` : "";
-    return `${index + 1}. ${qtyLabel}${item.productName.trim()} — ${item.colorPalette.trim()}${initial}`;
+    const videoTag = item.videoAddon ? " + Upgrade Video Vault (+Rp 10.000)" : "";
+    return `${index + 1}. ${qtyLabel}${item.productName.trim()} — ${item.colorPalette.trim()}${initial}${videoTag}`;
   });
 
   const totalKarya = params.items.reduce((sum, item) => sum + Math.max(1, item.qty), 0);

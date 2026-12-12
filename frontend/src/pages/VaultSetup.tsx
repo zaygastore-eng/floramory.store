@@ -734,7 +734,7 @@ export default function VaultSetup() {
         audio_url: audioSource === "spotify" ? spotifyUrl.trim() : audioUrl,
         audio_durasi: audioSource === "spotify" ? 0 : audioDuration,
         vault_audio_message: audioMessage,
-        video_url: videoUrl.trim(),
+        video_url: order?.video_addon ? videoUrl.trim() : "",
         vault_secret_clue: secretClue.trim(),
         vault_secret_word: normalizedSecretWord,
       });
@@ -1720,12 +1720,13 @@ export default function VaultSetup() {
                 </div>
               </section>
 
-              {/* CARD: VIDEO MEMOIR (OPTIONAL) */}
+              {/* CARD: VIDEO MEMOIR (EXCLUSIVE UPGRADE +Rp 10.000) */}
+              {order?.video_addon ? (
               <section className="vault-setup-card">
-                <div className="card-step-badge">OPTIONAL MEMOIR</div>
-                <h2 className="vault-setup-card-title">Video Keepsake (Opsional)</h2>
+                <div className="card-step-badge">UPGRADE EKSKLUSIF · AKTIF</div>
+                <h2 className="vault-setup-card-title">Video Keepsake</h2>
                 <p className="vault-setup-card-sub">
-                  Sematkan video kenangan spesial untuk melengkapi rekaman audio Anda. Unggah berkas video (.mp4, .mov, .webm) atau tempel tautan YouTube/Shorts.
+                  Fitur Video Memoir eksklusif aktif untuk pesanan Anda. Unggah berkas video (.mp4, .mov, .webm) atau tempel tautan YouTube/Shorts.
                 </p>
 
                 <div className="vault-audio-toggle-row">
@@ -1834,6 +1835,27 @@ export default function VaultSetup() {
                   </div>
                 )}
               </section>
+              ) : (
+              <section className="vault-setup-card" style={{ opacity: 0.92 }}>
+                <div className="card-step-badge">FITUR EKSKLUSIF · +RP 10.000</div>
+                <h2 className="vault-setup-card-title">Video Keepsake (Terkunci)</h2>
+                <p className="vault-setup-card-sub">
+                  Fitur Video Memoir hanya tersedia untuk pesanan yang memilih upgrade video (+Rp 10.000) saat checkout.
+                  Anda tetap bisa mengisi foto photobooth, rekaman suara/Spotify, dan surat rahasia.
+                </p>
+                <a
+                  href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
+                    `Halo A Chapter Concierge, saya ingin menambah Upgrade Video Memoir (+Rp 10.000) untuk pesanan #${orderLabel}.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hero-cta hero-cta-secondary"
+                  style={{ display: "inline-flex", marginTop: "0.75rem" }}
+                >
+                  Tambah Upgrade Video via WhatsApp →
+                </a>
+              </section>
+              )}
 
                 </div>
 

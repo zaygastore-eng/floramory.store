@@ -104,6 +104,7 @@ export interface PreOrder {
   audio_durasi?: number;
   vault_audio_message?: string;
   video_url?: string;
+  video_addon?: boolean;
   vault_submitted_at?: string;
   /** Hanya penanda aman; angka PIN tidak pernah dikirim ke UI admin. */
   vault_pin_set?: boolean;
@@ -120,6 +121,7 @@ export interface PreOrderItemInput {
   qty: number;
   nuansa: string;
   inisial: string;
+  video_addon?: boolean;
 }
 
 export interface PreOrderGroupInput {
@@ -1285,6 +1287,7 @@ function normalizePreOrder(obj: Partial<PreOrder> & Record<string, unknown>): Pr
     audio_durasi: Number(obj.audio_durasi) || 0,
     vault_audio_message: String(obj.vault_audio_message || "").trim(),
     video_url: String(obj.video_url || "").trim(),
+    video_addon: obj.video_addon === true,
     vault_submitted_at: String(obj.vault_submitted_at || "").trim(),
     vault_pin_set: Boolean(obj.vault_pin_set ?? false),
     vault_setup_token: String(obj.vault_setup_token || "").trim(),
@@ -1735,7 +1738,7 @@ function isTierConstraintError(message: string): boolean {
 
 // Kolom eksplisit (bukan select=*). updated_at tidak dipakai UI.
 const PREORDER_SELECT =
-  "id,order_number,group_id,group_number,group_item_index,group_item_count,group_total_amount,group_dp_amount,total_amount,dp_amount,nuansa,inisial,customer_name,whatsapp,shipping_city,shipping_address,product_id,product_name,custom_request,recipient_name,sender_name,personal_message,recipient_whatsapp,foto_vault,vault_photos,vault_photobooth_theme,vault_photobooth_config,vault_letter_style,vault_moment,vault_moment_label,vault_skin,vault_hook_id,audio_url,audio_durasi,vault_audio_message,video_url,vault_submitted_at,vault_pin_set,vault_setup_token,vault_setup_expires_at,vault_locked_at,status,created_at";
+  "id,order_number,group_id,group_number,group_item_index,group_item_count,group_total_amount,group_dp_amount,total_amount,dp_amount,nuansa,inisial,customer_name,whatsapp,shipping_city,shipping_address,product_id,product_name,custom_request,recipient_name,sender_name,personal_message,recipient_whatsapp,foto_vault,vault_photos,vault_photobooth_theme,vault_photobooth_config,vault_letter_style,vault_moment,vault_moment_label,vault_skin,vault_hook_id,audio_url,audio_durasi,vault_audio_message,video_url,video_addon,vault_submitted_at,vault_pin_set,vault_setup_token,vault_setup_expires_at,vault_locked_at,status,created_at";
 
 export interface PreOrderPage {
   orders: PreOrder[];

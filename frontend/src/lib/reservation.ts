@@ -50,12 +50,15 @@ export function supportsInisialMonogram(categoryOrText?: string): boolean {
   return normalized.includes("keychain") || normalized.includes("bagcharm");
 }
 
+export const VIDEO_ADDON_PRICE = 10_000;
+
 export interface ReservationDraftItem {
   uid: string;
   productId: string;
   qty: number;
   nuansa: NuansaId;
   inisial: string;
+  videoAddon?: boolean;
 }
 
 const DRAFT_KEY = "fm_preorder_draft_v1";
@@ -90,6 +93,7 @@ export function createReservationItem(
     qty: 1,
     nuansa,
     inisial: "",
+    videoAddon: false,
   };
 }
 
@@ -109,6 +113,7 @@ export function loadReservationDraft(): ReservationDraftItem[] {
         qty: clampQty(item.qty),
         nuansa: isNuansaId(item.nuansa) ? item.nuansa : NUANSA_WARNA_OPTIONS[0].id,
         inisial: String(item.inisial || "").slice(0, 10),
+        videoAddon: item.videoAddon === true,
       };
     });
   } catch {

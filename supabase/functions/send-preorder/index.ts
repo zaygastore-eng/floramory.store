@@ -94,12 +94,15 @@ const WA_REGEX = /^62\d{8,13}$/;
 
 const ipLimiters = new Map<string, number[]>();
 
+const VIDEO_ADDON_PRICE = 10_000;
+
 interface ItemInput {
   product_id: string;
   qty: number;
   nuansa: string;
   inisial: string;
   personal_message: string;
+  video_addon: boolean;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -200,6 +203,7 @@ function parseItems(body: Record<string, unknown>): ItemInput[] {
       nuansa: ALLOWED_NUANSA.has(legacyNuansa) ? legacyNuansa : "crimson-romance",
       inisial: legacyInisial,
       personal_message: getStr(body, "personal_message").trim(),
+      video_addon: body.video_addon === true,
     }];
   }
 
@@ -211,6 +215,7 @@ function parseItems(body: Record<string, unknown>): ItemInput[] {
       nuansa: getStr(item, "nuansa").trim(),
       inisial: getStr(item, "inisial").trim(),
       personal_message: getStr(item, "personal_message").trim(),
+      video_addon: item.video_addon === true,
     };
   });
 }
@@ -387,10 +392,12 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // 8) Hitung total & DP 50% di level grup.
+  // 8) Hitung total & DP 50% di level grup (termasuk upgrade eksklusif Video Vault +Rp 10.000/karya).
   const pricedItems = items.map((item) => {
     const product = productMap.get(item.product_id)!;
-    const unitAmount = getPriceAmount(product.harga);
+    const baseAmount = getPriceAmount(product.harga);
+    const addonAmount = item.video_addon ? VIDEO_ADDON_PRICE : 0;
+    const unitAmount = baseAmount > 0 ? baseAmount + addonAmount : 0;
     return {
       ...item,
       product_name: String(product.nama_produk || "").trim(),
@@ -453,6 +460,7 @@ Deno.serve(async (req: Request) => {
     const summaryParts = [
       item.inisial ? `Inisial: ${item.inisial}` : null,
       `Nuansa: ${nuansaLabel}`,
+      item.video_addon ? "Upgrade Video Vault (+Rp 10.000)" : null,
       `VIP Waiting List: ${isVip ? "Ya (Klaim Early-Bird Privilege)" : "Belum Terdaftar"}`,
     ].filter(Boolean);
     const customRequestSummary = summaryParts.join(" | ");
@@ -468,6 +476,7 @@ Deno.serve(async (req: Request) => {
         product_id: item.product_id,
         product_name: item.product_name,
         custom_request: customRequestSummary,
+        video_addon: item.video_addon,
         recipient_name: "",
         sender_name: customerName,
         personal_message: item.personal_message || "",

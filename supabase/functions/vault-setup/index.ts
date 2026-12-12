@@ -131,6 +131,7 @@ const ORDER_SELECT = [
   "audio_durasi",
   "vault_audio_message",
   "video_url",
+  "video_addon",
   "vault_moment",
   "vault_moment_label",
   "vault_skin",
@@ -629,6 +630,16 @@ async function handleGetUploadUrl(
   if (!isPhoto && !isAudio && !isVideo) {
     return json(req, { ok: false, message: "Tipe file tidak didukung." }, 400);
   }
+  if (isVideo && result.order.video_addon !== true) {
+    return json(
+      req,
+      {
+        ok: false,
+        message: "Fitur Video Memoir adalah upgrade eksklusif (+Rp 10.000). Hubungi Concierge untuk mengaktifkan.",
+      },
+      403
+    );
+  }
 
   const mimeType = inferMimeType(fileName, rawMime, String(fileType));
 
@@ -692,6 +703,16 @@ async function handleUpload(
   const isVideo = fileType === "video";
   if (!isPhoto && !isAudio && !isVideo) {
     return json(req, { ok: false, message: "Tipe file tidak didukung." }, 400);
+  }
+  if (isVideo && result.order.video_addon !== true) {
+    return json(
+      req,
+      {
+        ok: false,
+        message: "Fitur Video Memoir adalah upgrade eksklusif (+Rp 10.000). Hubungi Concierge untuk mengaktifkan.",
+      },
+      403
+    );
   }
 
   const mimeType = inferMimeType(fileName, rawMime, String(fileType));
@@ -824,9 +845,10 @@ async function handleSave(
 
   const personalMessage = cleanText(body.personal_message, MAX_MESSAGE_LENGTH);
   const audioMessage = cleanText(body.vault_audio_message, 600);
+  const hasVideoAddon = result.order.video_addon === true;
   const fotoVault = cleanMediaUrl(body.foto_vault, orderId, false);
   const audioUrl = cleanMediaUrl(body.audio_url, orderId, true);
-  const videoUrl = cleanMediaUrl(body.video_url, orderId, true);
+  const videoUrl = hasVideoAddon ? cleanMediaUrl(body.video_url, orderId, true) : "";
 
   // Photobooth strip (maks. 4) + tema border + gaya surat.
   let photos = cleanPhotoList(body.vault_photos, orderId);
@@ -860,7 +882,7 @@ async function handleSave(
   // daripada menyimpan tautan asing ke brankas penerima.
   const rawFoto = String(body.foto_vault || "").trim();
   const rawAudio = String(body.audio_url || "").trim();
-  const rawVideo = String(body.video_url || "").trim();
+  const rawVideo = hasVideoAddon ? String(body.video_url || "").trim() : "";
   if ((rawFoto && !fotoVault) || (rawAudio && !audioUrl) || (rawVideo && !videoUrl)) {
     return json(
       req,

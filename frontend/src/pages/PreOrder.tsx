@@ -20,6 +20,7 @@ import {
 import {
   NUANSA_WARNA_OPTIONS,
   RESERVATION_MAX_QTY,
+  VIDEO_ADDON_PRICE,
   clampQty,
   clearReservationDraft,
   createReservationItem,
@@ -144,7 +145,9 @@ export default function PreOrder() {
   const unitCount = validItems.reduce((sum, item) => sum + Math.max(1, item.qty), 0);
   const totalAmount = validItems.reduce((sum, item) => {
     const product = productById.get(item.productId);
-    return sum + parseHargaAmount(product?.harga) * Math.max(1, item.qty);
+    const unitBase = parseHargaAmount(product?.harga);
+    const unitWithAddon = unitBase > 0 ? unitBase + (item.videoAddon ? VIDEO_ADDON_PRICE : 0) : 0;
+    return sum + unitWithAddon * Math.max(1, item.qty);
   }, 0);
   const dpAmount = Math.ceil(totalAmount * 0.5);
 
@@ -178,6 +181,7 @@ export default function PreOrder() {
         qty: Math.max(1, item.qty),
         nuansa: item.nuansa,
         inisial: allowInisial ? item.inisial.trim() : "",
+        video_addon: item.videoAddon === true,
       };
     });
 
@@ -217,6 +221,7 @@ export default function PreOrder() {
             qty: Math.max(1, item.qty),
             colorPalette: nuansa ? `${nuansa.label} (${nuansa.detail})` : item.nuansa,
             initial: allowInisial ? item.inisial : "",
+            videoAddon: item.videoAddon === true,
           };
         }),
         totalAmount: result.totalAmount || totalAmount,
@@ -383,7 +388,8 @@ export default function PreOrder() {
                         const allowInisial = product
                           ? supportsInisialMonogram(product.kategori || product.bunga || product.nama_produk)
                           : false;
-                        const unitPrice = parseHargaAmount(product?.harga);
+                        const baseUnitPrice = parseHargaAmount(product?.harga);
+                        const unitPrice = baseUnitPrice > 0 ? baseUnitPrice + (item.videoAddon ? VIDEO_ADDON_PRICE : 0) : 0;
                         const subtotal = unitPrice * Math.max(1, item.qty);
                         return (
                           <article className="reservation-item" key={item.uid}>
@@ -542,10 +548,47 @@ export default function PreOrder() {
                                 </label>
                               )}
 
+                              <label
+                                className="reservation-video-addon"
+                                style={{
+                                  display: "flex",
+                                  alignItems: "flex-start",
+                                  gap: "0.65rem",
+                                  padding: "0.72rem 0.85rem",
+                                  marginTop: "0.35rem",
+                                  borderRadius: "10px",
+                                  border: item.videoAddon
+                                    ? "1.5px solid #6B1F2A"
+                                    : "1px solid rgba(107, 31, 42, 0.2)",
+                                  background: item.videoAddon
+                                    ? "rgba(107, 31, 42, 0.05)"
+                                    : "rgba(255, 255, 255, 0.7)",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(item.videoAddon)}
+                                  onChange={event =>
+                                    updateItem(item.uid, { videoAddon: event.target.checked })
+                                  }
+                                  style={{ marginTop: "0.2rem", accentColor: "#6B1F2A", width: "16px", height: "16px", flexShrink: 0 }}
+                                />
+                                <span style={{ display: "flex", flexDirection: "column", gap: "0.15rem", fontSize: "0.84rem", lineHeight: 1.4 }}>
+                                  <strong style={{ color: "#3a161b" }}>
+                                    Upgrade Eksklusif: Video Memoir (+Rp 10.000 / karya)
+                                  </strong>
+                                  <span style={{ fontSize: "0.76rem", color: "#6d5a52" }}>
+                                    Sematkan video kenangan (.mp4/.mov atau YouTube) di dalam Smart QR Memory Vault.
+                                  </span>
+                                </span>
+                              </label>
+
                               <div className="reservation-item-foot">
                                 <span>
-                                  {item.qty} × {product ? formatHarga(product.harga) : "—"}
+                                  {item.qty} × {product ? formatHarga(String(unitPrice)) : "—"}
                                   {nuansa ? ` · ${nuansa.label}` : ""}
+                                  {item.videoAddon ? " · +Video" : ""}
                                 </span>
                                 <strong>{product ? formatHarga(String(subtotal)) : "—"}</strong>
                               </div>
