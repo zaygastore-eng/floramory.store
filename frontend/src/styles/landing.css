@@ -1034,7 +1034,7 @@
 
 @media (max-width: 960px) {
   .landing-v2 .commission-split-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
   }
 }
@@ -1084,7 +1084,7 @@
 
 @media (max-width: 540px) {
   .landing-v2 .buyer-fields-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

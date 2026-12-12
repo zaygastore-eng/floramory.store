@@ -5,7 +5,8 @@
 
 .vs-section {
   position: relative;
-  padding: clamp(3rem, 6vw, 4.75rem) clamp(1rem, 4vw, 3rem);
+  overflow-x: clip;
+  padding: clamp(2.75rem, 6vw, 4.75rem) clamp(0.85rem, 4vw, 3rem);
   background:
     radial-gradient(ellipse at 50% 0%, rgba(139, 58, 74, 0.25), transparent 60%),
     linear-gradient(180deg, #3b1118 0%, #26090e 100%);
@@ -13,6 +14,7 @@
 }
 
 .vs-container {
+  width: 100%;
   max-width: 1140px;
   margin: 0 auto;
 }
@@ -151,12 +153,16 @@
 
 /* ── PANEL KREM UTAMA (Bayangan halus, min-height seragam) ── */
 .vs-stage {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: clip;
   border-radius: 14px;
   border: 1px solid rgba(197, 168, 128, 0.35);
   background: #faf4eb;
   color: #2b1d1f;
   box-shadow: 0 22px 54px rgba(10, 3, 5, 0.45);
-  padding: clamp(1.5rem, 3.2vw, 2.5rem);
+  padding: clamp(1.25rem, 3.2vw, 2.5rem);
   min-height: 460px;
   display: flex;
   flex-direction: column;
@@ -860,20 +866,26 @@
 .vs-concept-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
-  gap: clamp(1.75rem, 4vw, 3.5rem);
+  gap: clamp(1.5rem, 4vw, 3.5rem);
   align-items: center;
+  width: 100%;
+  min-width: 0;
 }
 
 .vs-concept-info {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: 1.1rem;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .vs-concept-head {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  min-width: 0;
 }
 
 .vs-concept-info .vs-panel-heading {
@@ -892,8 +904,11 @@
   align-items: center;
   gap: 0.55rem;
   align-self: flex-start;
-  padding: 0.38rem 0.78rem;
-  border-radius: 999px;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.42rem 0.78rem;
+  border-radius: 14px;
   background: rgba(83, 27, 33, 0.045);
   border: 1px solid rgba(83, 27, 33, 0.09);
   font-family: var(--font-body);
@@ -910,7 +925,9 @@
 }
 
 .vs-summary-text {
-  line-height: 1.3;
+  min-width: 0;
+  overflow-wrap: break-word;
+  line-height: 1.35;
   letter-spacing: 0.01em;
 }
 
@@ -1124,11 +1141,17 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .vs-phone-pedestal {
   width: 100%;
   max-width: 420px;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
   padding: 1.5rem 1.25rem 1.25rem;
   border-radius: 26px;
   background: radial-gradient(circle at 50% 24%, #ffffff 0%, #f4ece1 100%);
@@ -1141,7 +1164,9 @@
 }
 
 .vs-phone-frame {
-  width: min(100%, 340px);
+  width: 100%;
+  max-width: 340px;
+  box-sizing: border-box;
   height: 570px;
   border-radius: 38px;
   padding: 10px;
@@ -1272,7 +1297,7 @@
   .vs-letter-customer-grid,
   .vs-video-grid,
   .vs-concept-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .vs-phone-frame {
@@ -1285,28 +1310,100 @@
 }
 
 @media (max-width: 560px) {
+  .vs-stage {
+    padding: 1.1rem 0.9rem;
+    border-radius: 16px;
+    gap: 1.25rem;
+  }
+
+  .vs-config-tabs {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .vs-config-tab {
+    padding: 0.54rem 0.35rem;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
   .vs-skin-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vs-skin-card {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.7rem 0.78rem;
   }
 
   .vs-config-panel {
+    width: 100%;
+    box-sizing: border-box;
     min-height: 0;
-    padding: 1rem;
+    padding: 0.95rem 0.85rem;
+    border-radius: 14px;
+  }
+
+  .vs-chip-btn {
+    padding: 0.38rem 0.65rem;
+    font-size: 0.74rem;
   }
 
   .vs-phone-pedestal {
-    padding: 1rem 0.75rem 1rem;
+    padding: 0.9rem 0.65rem 0.9rem;
     border-radius: 20px;
+    gap: 0.75rem;
+  }
+
+  .vs-phone-frame {
+    max-width: 310px;
+    height: 500px;
+    border-radius: 30px;
+    padding: 8px;
+  }
+
+  .vs-phone-screen {
+    border-radius: 22px;
   }
 
   .vs-preview-dock {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     width: 100%;
-    justify-content: space-between;
+    max-width: 100%;
+    box-sizing: border-box;
+    border-radius: 14px;
+    gap: 0.2rem;
+    padding: 0.24rem;
   }
 
   .vs-preview-dock-btn {
-    padding: 0.4rem 0.5rem;
-    font-size: 0.7rem;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.18rem;
+    padding: 0.42rem 0.2rem;
+    border-radius: 10px;
+    font-size: 0.66rem;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .vs-panel-cta {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    gap: 0.8rem;
+  }
+
+  .vs-panel-cta-btns {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .vs-panel-cta-btns > * {
+    width: 100%;
+    justify-content: center;
   }
 
   .vs-swatches {

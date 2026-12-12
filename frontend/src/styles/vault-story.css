@@ -8,6 +8,8 @@
   position: relative;
   width: 100%;
   min-height: 100%;
+  box-sizing: border-box;
+  overflow-x: clip;
   isolation: isolate;
   color: var(--vsx-text, #3a161b);
   font-family: var(--font-body, 'DM Sans', sans-serif);
@@ -1825,6 +1827,13 @@
   border-color: var(--vsx-accent);
 }
 
+.vsx-mode-demo .vsx-ending-choice {
+  width: 56px;
+  height: 58px;
+  font-size: 0.64rem;
+  border-radius: 12px;
+}
+
 .vsx-replay-opening-btn {
   margin-top: 1rem;
   display: inline-flex;
@@ -1845,10 +1854,13 @@
   bottom: 0.65rem;
   z-index: 40;
   align-self: center;
+  max-width: calc(100% - 0.5rem);
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.32rem;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0.28rem;
   border-radius: 999px;
   border: 1px solid var(--vsx-card-border);
   background: var(--vsx-dock-bg);
@@ -1867,6 +1879,7 @@
   color: var(--vsx-muted);
   font-size: 0.7rem;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 160ms ease, color 160ms ease;
 }
@@ -1877,8 +1890,9 @@
 }
 
 .vsx-mode-demo .vsx-dock-btn {
-  padding: 0.35rem 0.56rem;
-  font-size: 0.64rem;
+  padding: 0.32rem 0.46rem;
+  font-size: 0.61rem;
+  gap: 0.2rem;
 }
 
 /* ── PHOTO LIGHTBOX ── */
