@@ -104,7 +104,7 @@ function replaceMeta(html: string, name: string, isProperty: boolean, value: str
 
 function injectRouteMeta(html: string, seo: RouteSeo, origin: string): string {
   const pageUrl = new URL(seo.path, origin).href;
-  const ogImage = new URL("/opengraph.jpg", origin).href;
+  const ogImage = new URL("/opengraph.jpg?v=2", origin).href;
 
   let out = html.replace(/<title>[^<]*<\/title>/i, () => `<title>${escapeAttr(seo.title)}</title>`);
   out = replaceMeta(out, "description", false, seo.description);

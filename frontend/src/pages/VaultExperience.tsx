@@ -21,7 +21,7 @@ import {
 } from "@/lib/vaultDesign";
 import VaultStoryExperience, { type VaultStorySkin } from "@/components/VaultStoryExperience";
 
-const WA_FALLBACK = "6281380046150";
+const WA_FALLBACK = "62818575645";
 
 export default function VaultExperience({
   params,

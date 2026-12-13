@@ -93,12 +93,12 @@ function injectProductMeta(html: string, product: Product, origin: string, produ
     .replace(/\s+/g, " ")
     .slice(0, 160);
   const imageRaw = String(product.foto_qr || product.foto_produk || "").trim();
-  let ogImage = `${origin}/opengraph.jpg`;
+  let ogImage = `${origin}/opengraph.jpg?v=2`;
   if (imageRaw && /^https?:\/\//i.test(imageRaw)) {
     try {
       ogImage = new URL(imageRaw).href;
     } catch {
-      ogImage = `${origin}/opengraph.jpg`;
+      ogImage = `${origin}/opengraph.jpg?v=2`;
     }
   }
 

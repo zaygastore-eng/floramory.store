@@ -17,14 +17,14 @@ const CONSULTATION_MESSAGE =
 export default function SiteHeader({ variant = "default" }: { variant?: "default" | "overlay" }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [whatsappNumber, setWhatsappNumber] = useState("6281380046150");
+  const [whatsappNumber, setWhatsappNumber] = useState("62818575645");
   const [location] = useLocation();
 
   useEffect(() => {
     let active = true;
     fetchWhatsAppNumber()
       .then(number => {
-        if (active) setWhatsappNumber(normalizeWhatsApp(number) || "6281380046150");
+        if (active) setWhatsappNumber(normalizeWhatsApp(number) || "62818575645");
       })
       .catch(() => undefined);
     return () => {

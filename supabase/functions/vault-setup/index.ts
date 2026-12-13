@@ -117,6 +117,12 @@ function isAllowedOrigin(origin: string): boolean {
 const ORDER_SELECT = [
   "id",
   "order_number",
+  "group_id",
+  "group_number",
+  "group_item_index",
+  "group_item_count",
+  "nuansa",
+  "inisial",
   "customer_name",
   "recipient_name",
   "sender_name",
@@ -581,12 +587,51 @@ async function handleGet(
     }
   }
 
+  // Muat daftar karya lain dalam grup transaksi yang sama (bila memesan > 1 karya)
+  // agar pemesan dapat mengisi seluruh QR Memory Vault dari satu tautan saja.
+  let groupItems: Record<string, unknown>[] = [];
+  const groupId = String(result.order.group_id || "").trim();
+  if (groupId) {
+    const { data: siblingRows } = await admin
+      .from("preorder_orders")
+      .select(
+        "id,order_number,product_name,nuansa,inisial,group_item_index,group_item_count,vault_locked_at,vault_submitted_at,vault_setup_token,status"
+      )
+      .eq("group_id", groupId)
+      .neq("status", "cancelled")
+      .order("group_item_index", { ascending: true })
+      .order("created_at", { ascending: true });
+    if (Array.isArray(siblingRows) && siblingRows.length > 0) {
+      groupItems = siblingRows.map((row, idx) => {
+        const r = row as Record<string, unknown>;
+        return {
+          id: String(r.id || ""),
+          order_number: String(r.order_number || ""),
+          product_name: String(r.product_name || ""),
+          nuansa: String(r.nuansa || ""),
+          inisial: String(r.inisial || ""),
+          group_item_index: Number(r.group_item_index) || idx + 1,
+          group_item_count: Number(r.group_item_count) || siblingRows.length,
+          vault_locked: Boolean(r.vault_locked_at),
+          vault_submitted_at: r.vault_submitted_at || "",
+          vault_setup_token: String(r.vault_setup_token || r.id || ""),
+        };
+      });
+    }
+  }
+
   // Sebelum DP terverifikasi, hanya metadata pesanan yang dikirim.
   // Isi vault (surat/media) tidak pernah ikut sebelum gate terbuka.
   const safeOrder = dpRequired
     ? {
         id: result.order.id,
         order_number: result.order.order_number,
+        group_id: result.order.group_id,
+        group_number: result.order.group_number,
+        group_item_index: result.order.group_item_index,
+        group_item_count: result.order.group_item_count,
+        nuansa: result.order.nuansa,
+        inisial: result.order.inisial,
         customer_name: result.order.customer_name,
         recipient_name: result.order.recipient_name,
         sender_name: result.order.sender_name,
@@ -599,6 +644,7 @@ async function handleGet(
   return json(req, {
     ok: true,
     order: safeOrder,
+    group_items: groupItems,
     vault_locked: isLocked(result.order),
     vault_expired: isExpired(result.order),
     dp_required: dpRequired,

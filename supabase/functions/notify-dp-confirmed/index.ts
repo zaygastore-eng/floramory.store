@@ -61,7 +61,7 @@ Deno.serve(async (req: Request) => {
     });
     const { data: order, error } = await admin
       .from("preorder_orders")
-      .select("id, group_id, status, order_number, customer_name, whatsapp, product_name, vault_setup_token")
+      .select("id, group_id, group_number, group_item_index, group_item_count, status, order_number, customer_name, whatsapp, product_name, nuansa, inisial, vault_setup_token")
       .eq("id", orderId)
       .maybeSingle();
     if (error) {
@@ -71,14 +71,22 @@ Deno.serve(async (req: Request) => {
     if (!order) return json({ message: "Pesanan tidak ditemukan." }, 404);
 
     // Update status to dp_verified hanya jika masih di tahap new / waiting_dp
+    // Jika pesanan bagian dari grup, buka seluruh karya dalam grup tersebut.
     const currentStatus = String(order.status || "").toLowerCase();
     if (currentStatus === "new" || currentStatus === "waiting_dp") {
       const nowIso = new Date().toISOString();
-      const { error: statusError } = await admin
-        .from("preorder_orders")
-        .update({ status: "dp_verified", dp_verified_at: nowIso })
-        .eq("id", orderId)
-        .in("status", ["new", "waiting_dp"]);
+      const updateQuery = order.group_id
+        ? admin
+            .from("preorder_orders")
+            .update({ status: "dp_verified", dp_verified_at: nowIso })
+            .eq("group_id", order.group_id)
+            .in("status", ["new", "waiting_dp"])
+        : admin
+            .from("preorder_orders")
+            .update({ status: "dp_verified", dp_verified_at: nowIso })
+            .eq("id", orderId)
+            .in("status", ["new", "waiting_dp"]);
+      const { error: statusError } = await updateQuery;
       if (statusError) {
         console.error("[DP_NOTIFICATION_ERROR] Could not update status:", statusError.message);
         return json({ message: "Gagal memperbarui status pesanan." }, 500);
@@ -92,42 +100,90 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const customerName = order.customer_name || "Pemesan";
-    const orderNum = order.order_number || order.id.slice(0, 8).toUpperCase();
-    const setupToken = String(order.vault_setup_token || order.id).trim();
-    const vaultUrl = `https://www.achapter.my.id/vault-setup?token=${encodeURIComponent(setupToken)}`;
+    // Muat seluruh karya dalam grup agar WA & email mencakup semua link QR Vault.
+    let groupRows: Record<string, unknown>[] = [order as Record<string, unknown>];
+    if (order.group_id) {
+      const { data: siblings } = await admin
+        .from("preorder_orders")
+        .select("id, order_number, product_name, nuansa, inisial, group_item_index, vault_setup_token, status")
+        .eq("group_id", order.group_id)
+        .neq("status", "cancelled")
+        .order("group_item_index", { ascending: true })
+        .order("created_at", { ascending: true });
+      if (Array.isArray(siblings) && siblings.length > 0) {
+        groupRows = siblings as Record<string, unknown>[];
+      }
+    }
 
-    const waText = `Terima kasih Kak ${customerName}, pembayaran DP 50% manual untuk pesanan #${orderNum} telah kami terima.\n\nBunga pilihan Anda saat ini sedang memasuki tahap dehidrasi laboratorium.\nSilakan lengkapi rekaman suara, foto polaroid, dan surat rahasia melalui link privat atelier berikut:\n🔗 ${vaultUrl}\n\nKarya akan mulai dicasting setelah memori selesai Anda susun.`;
+    const customerName = order.customer_name || "Pemesan";
+    const orderNum =
+      (groupRows.length > 1 ? String(order.group_number || "").trim() : "") ||
+      order.order_number ||
+      order.id.slice(0, 8).toUpperCase();
+    const vaultItems = groupRows.map((row, idx) => {
+      const rowId = String(row.id || "");
+      const tokenStr = String(row.vault_setup_token || rowId).trim();
+      const itemUrl = `https://www.achapter.my.id/vault-setup?token=${encodeURIComponent(tokenStr)}`;
+      const label = String(row.product_name || "Karya A Chapter").trim();
+      const extra = [
+        row.nuansa ? String(row.nuansa) : "",
+        row.inisial ? `Inisial ${String(row.inisial)}` : "",
+      ].filter(Boolean).join(" · ");
+      return {
+        index: Number(row.group_item_index) || idx + 1,
+        orderNumber: String(row.order_number || rowId.slice(0, 8).toUpperCase()),
+        label: extra ? `${label} (${extra})` : label,
+        vaultUrl: itemUrl,
+      };
+    });
+    const vaultUrl = vaultItems[0]?.vaultUrl || `https://www.achapter.my.id/vault-setup?token=${encodeURIComponent(String(order.vault_setup_token || order.id).trim())}`;
+
+    const waText = vaultItems.length > 1
+      ? `Terima kasih Kak ${customerName}, pembayaran DP 50% manual untuk pesanan #${orderNum} (${vaultItems.length} karya) telah kami terima.\n\nSetiap karya mendapatkan 1 QR Memory Vault terpisah. Silakan lengkapi foto, rekaman suara, dan surat rahasia untuk masing-masing karya melalui tautan berikut:\n\n${vaultItems
+          .map((item) => `Karya ${item.index} — ${item.label}\n🔗 ${item.vaultUrl}`)
+          .join("\n\n")}\n\nKarya akan mulai dicasting setelah memori selesai Anda susun.`
+      : `Terima kasih Kak ${customerName}, pembayaran DP 50% manual untuk pesanan #${orderNum} telah kami terima.\n\nBunga pilihan Anda saat ini sedang memasuki tahap dehidrasi laboratorium.\nSilakan lengkapi rekaman suara, foto polaroid, dan surat rahasia melalui link privat atelier berikut:\n🔗 ${vaultUrl}\n\nKarya akan mulai dicasting setelah memori selesai Anda susun.`;
 
     let digits = String(order.whatsapp || "").replace(/\D/g, "");
     if (digits.startsWith("0")) digits = `62${digits.slice(1)}`;
     else if (digits.startsWith("8") && !digits.startsWith("62")) digits = `62${digits}`;
     const waUrl = digits ? `https://wa.me/${digits}?text=${encodeURIComponent(waText)}` : "";
 
+    const emailVaultLinks = vaultItems
+      .map(
+        (item) =>
+          `Karya ${item.index} (${escapeHtml(item.label)}): <a href="${escapeHtml(item.vaultUrl)}">Buka konsol</a>`
+      )
+      .join("<br />");
+
     // Notifikasi email ke atelier (pelanggan tetap dihubungi manual
     // lewat WhatsApp agar tidak melanggar kebijakan akun WA).
     await sendAdminEmail(
-      `DP manual terverifikasi #${orderNum} — ${String(order.product_name || "").trim()}`,
+      `DP manual terverifikasi #${orderNum} — ${vaultItems.length > 1 ? `${vaultItems.length} karya` : String(order.product_name || "").trim()}`,
       emailLayout("Pembayaran DP manual terverifikasi", [
         ["Nomor", escapeHtml(orderNum)],
         ["Pelanggan", escapeHtml(customerName)],
         ["WhatsApp", digits ? `<a href="https://wa.me/${escapeHtml(digits)}">${escapeHtml(digits)}</a>` : "-"],
-        ["Produk", escapeHtml(String(order.product_name || ""))],
-        ["Konsol vault", `<a href="${escapeHtml(vaultUrl)}">Buka tautan pengirim</a>`],
+        ["Jumlah Karya", escapeHtml(`${vaultItems.length} karya (${vaultItems.length} QR terpisah)`)],
+        ["Konsol vault", emailVaultLinks],
       ], "Status berubah ke dp_verified. Kirim tautan vault ke pelanggan secara manual.")
     );
 
     console.log(
       "[DP_CONFIRMED] Order " +
         order.id +
-        " confirmed. Direct WhatsApp link ready for manual dispatch."
+        " confirmed (" +
+        vaultItems.length +
+        " item(s)). Direct WhatsApp link ready for manual dispatch."
     );
     return json({
       ok: true,
       waStatus: "manual_ready",
       message: "Status DP manual berhasil dikonfirmasi. Gunakan tombol Kirim Link WA di Admin untuk menghubungi pemesan.",
       orderNumber: orderNum,
+      itemCount: vaultItems.length,
       vaultUrl,
+      vaultUrls: vaultItems.map((item) => item.vaultUrl),
       waMessage: waText,
       waUrl,
     });

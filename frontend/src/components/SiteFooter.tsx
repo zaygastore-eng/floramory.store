@@ -5,12 +5,12 @@ import { fetchWhatsAppNumber } from "@/lib/api";
 import { normalizeWhatsApp } from "@/lib/site";
 
 export default function SiteFooter() {
-  const [whatsappNumber, setWhatsappNumber] = useState("6281380046150");
+  const [whatsappNumber, setWhatsappNumber] = useState("62818575645");
 
   useEffect(() => {
     let active = true;
     fetchWhatsAppNumber().then((number) => {
-      if (active) setWhatsappNumber(normalizeWhatsApp(number) || "6281380046150");
+      if (active) setWhatsappNumber(normalizeWhatsApp(number) || "62818575645");
     });
     return () => {
       active = false;

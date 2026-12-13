@@ -55,7 +55,7 @@ export interface PageSeoInfo {
 // Metadata untuk halaman statis (/shop, /about, /smart-qr-vault, dst).
 export function applyPageMeta(info: PageSeoInfo): void {
   const url = resolveAbsolute(info.path);
-  const ogImage = resolveAbsolute(info.imageUrl || "/opengraph.jpg");
+  const ogImage = resolveAbsolute(info.imageUrl || "/opengraph.jpg?v=2");
 
   document.title = info.title;
   setMeta("description", info.description);
@@ -118,7 +118,7 @@ export function applyProductMeta(product: ProductSeoInfo): void {
   const productUrl = resolveAbsolute(`/produk?id=${encodeURIComponent(product.id)}`);
   const ogImage = product.imageUrl?.startsWith("http")
     ? resolveAbsolute(product.imageUrl)
-    : resolveAbsolute("/opengraph.jpg");
+    : resolveAbsolute("/opengraph.jpg?v=2");
 
   document.title = title;
   setMeta("description", desc);

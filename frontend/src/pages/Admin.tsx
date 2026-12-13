@@ -425,10 +425,12 @@ export default function Admin() {
   const [form, setForm] = useState<FormState>(() => ({ ...EMPTY, id: generateCatalogProductId() }));
   const [inlineCatOpen, setInlineCatOpen] = useState(false);
   const [inlineCatName, setInlineCatName] = useState("");
-  const [orderQrDownloadTarget, setOrderQrDownloadTarget] = useState<{
-    url: string;
-    id: string;
-  } | null>(null);
+  const [orderQrDownloadQueue, setOrderQrDownloadQueue] = useState<
+    { url: string; id: string; filename: string }[]
+  >([]);
+  const activeOrderQrTarget = orderQrDownloadQueue[0] || null;
+  const orderQrQueueLenRef = useRef(0);
+  orderQrQueueLenRef.current = orderQrDownloadQueue.length;
   const [downloadingPinId, setDownloadingPinId] = useState("");
   const [savingProduct, setSavingProduct] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -645,28 +647,41 @@ export default function Admin() {
   }, []);
 
   useEffect(() => {
-    if (!orderQrDownloadTarget) return;
+    if (!activeOrderQrTarget) return;
     let cancelled = false;
+    let nextTimer: number | null = null;
     void (async () => {
       try {
+        // Beri 1 frame agar QRCodeCanvas selesai merender URL target aktif.
+        await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
+        if (cancelled) return;
         const canvas = orderQrRef.current?.querySelector("canvas");
         if (!canvas) throw new Error("Canvas QR tidak tersedia.");
         const sticker = await buildQrStickerCanvas(canvas);
         if (cancelled) return;
-        triggerPngDownload(sticker, "QR.png");
-        showToast("Stiker QR (1200×1200 px) berhasil diunduh.", "success");
+        triggerPngDownload(sticker, activeOrderQrTarget.filename);
+        if (orderQrQueueLenRef.current <= 1) {
+          showToast(`Stiker QR (${activeOrderQrTarget.filename}) berhasil diunduh.`, "success");
+        }
       } catch (error) {
         if (!cancelled) {
           showToast(error instanceof Error ? error.message : "Gagal membuat stiker QR.", "alert");
         }
       } finally {
-        if (!cancelled) setOrderQrDownloadTarget(null);
+        if (!cancelled) {
+          nextTimer = window.setTimeout(() => {
+            if (!cancelled) {
+              setOrderQrDownloadQueue(prev => prev.slice(1));
+            }
+          }, 220);
+        }
       }
     })();
     return () => {
       cancelled = true;
+      if (nextTimer !== null) window.clearTimeout(nextTimer);
     };
-  }, [orderQrDownloadTarget, showToast]);
+  }, [activeOrderQrTarget, showToast]);
 
   const loadProducts = async () => {
     setLoadingProducts(true);
@@ -765,7 +780,8 @@ export default function Admin() {
       try {
         const counts = await fetchPreOrderStatusCounts();
         const currentNew = counts.new ?? 0;
-        if (currentNew > prevNewCountRef.current) {
+        const hasNewOrder = currentNew > prevNewCountRef.current;
+        if (hasNewOrder) {
           showToast("🛎️ Ada pre-order baru masuk!", "alert");
         }
         prevNewCountRef.current = currentNew;
@@ -775,6 +791,11 @@ export default function Admin() {
           await loadAllPreOrders();
         } else if (preOrderOffsetRef.current <= 50) {
           await loadPreOrders(true);
+        }
+        if (hasNewOrder) {
+          void fetchManagedProducts()
+            .then(items => setManagedProducts(items))
+            .catch(() => undefined);
         }
       } catch {
         // Abaikan error background polling
@@ -1274,6 +1295,12 @@ export default function Admin() {
     };
   };
 
+  const buildOrderAssetFilename = (prefix: "QR" | "PIN", order: PreOrder, fallbackId: string) => {
+    const refCode = (order.order_number || fallbackId || "order").replace(/[^a-zA-Z0-9_-]/g, "");
+    const itemTag = (order.group_item_count || 1) > 1 ? `-Karya-${order.group_item_index || 1}` : "";
+    return `${prefix}-${refCode}${itemTag}.png`;
+  };
+
   const startOrderQrDownload = (order: PreOrder) => {
     const details = getOrderQrDetails(order);
     if (!details) {
@@ -1288,7 +1315,31 @@ export default function Admin() {
       showToast("URL lokal terdeteksi. Jangan cetak QR untuk produk fisik.", "alert");
       return;
     }
-    setOrderQrDownloadTarget({ url: details.url, id: details.id });
+    const filename = buildOrderAssetFilename("QR", order, details.id);
+    setOrderQrDownloadQueue(prev => [...prev, { url: details.url, id: details.id, filename }]);
+  };
+
+  const startGroupQrDownload = (groupOrders: PreOrder[]) => {
+    const targets: { url: string; id: string; filename: string }[] = [];
+    for (const item of groupOrders) {
+      const details = getOrderQrDetails(item);
+      if (!details || !details.ready) continue;
+      if (/^https?:\/\/(localhost|127\.0\.0\.1)(?::\d+)?\//i.test(details.url)) {
+        showToast("URL lokal terdeteksi. Jangan cetak QR untuk produk fisik.", "alert");
+        return;
+      }
+      targets.push({
+        url: details.url,
+        id: details.id,
+        filename: buildOrderAssetFilename("QR", item, details.id),
+      });
+    }
+    if (targets.length === 0) {
+      showToast("Belum ada QR yang siap diunduh untuk grup ini.", "alert");
+      return;
+    }
+    setOrderQrDownloadQueue(prev => [...prev, ...targets]);
+    showToast(`Mengunduh ${targets.length} stiker QR secara berurutan…`, "success");
   };
 
   const downloadOrderPin = async (order: PreOrder) => {
@@ -1301,7 +1352,7 @@ export default function Admin() {
     try {
       pin = await revealVaultPin(order.id, "print");
       const card = await buildPinCardCanvas(pin);
-      triggerPngDownload(card, "PIN.png");
+      triggerPngDownload(card, buildOrderAssetFilename("PIN", order, order.id.slice(0, 8)));
       showToast("Kartu PIN diunduh. Aktivitas pencetakan dicatat.", "success");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Gagal mengunduh kartu PIN.", "alert");
@@ -1945,7 +1996,23 @@ export default function Admin() {
           <div className="manage-empty">Belum ada pre-order.</div>
         ) : filteredOrders.length === 0 ? (
           <div className="manage-empty">Tidak ada pre-order yang cocok dengan pencarian atau filter ini.</div>
-        ) : filteredOrders.map(order => {
+        ) : (() => {
+          // Petakan seluruh karya dalam grup yang sama agar aksi multi-karya
+          // (Kirim Semua Link WA, Salin Semua Link, Unduh Semua QR) tersedia dalam 1 klik.
+          const groupMembersMap = new Map<string, PreOrder[]>();
+          for (const item of preOrders) {
+            if (!item.group_id) continue;
+            const list = groupMembersMap.get(item.group_id) || [];
+            list.push(item);
+            groupMembersMap.set(item.group_id, list);
+          }
+          groupMembersMap.forEach((list, key) => {
+            list.sort((a, b) => (a.group_item_index || 0) - (b.group_item_index || 0));
+            groupMembersMap.set(key, list);
+          });
+          const renderedGroupHeaders = new Set<string>();
+
+          return filteredOrders.map(order => {
           const currentStatus = getOrderStatus(order.status);
           const customerName = order.customer_name || "Kak";
           const activeBaseUrl = (localStorage.getItem(BASE_URL_KEY) || baseUrl || PRODUCTION_SITE_URL)
@@ -1960,8 +2027,100 @@ export default function Admin() {
             !/^https?:\/\/(localhost|127\.0\.0\.1)(?::\d+)?\//i.test(orderQrDetails.url)
           );
           const canDownloadPin = Boolean(order.id && order.vault_pin_set);
+
+          const groupMembers = order.group_id ? (groupMembersMap.get(order.group_id) || [order]) : [order];
+          const isMultiGroup = Boolean(order.group_id && groupMembers.length > 1);
+          const showGroupHeader = isMultiGroup && order.group_id && !renderedGroupHeaders.has(order.group_id);
+          if (showGroupHeader && order.group_id) renderedGroupHeaders.add(order.group_id);
+
+          const readyGroupQrCount = isMultiGroup
+            ? groupMembers.filter(member => {
+                const d = getOrderQrDetails(member);
+                return Boolean(member.id && d?.ready && !/^https?:\/\/(localhost|127\.0\.0\.1)(?::\d+)?\//i.test(d.url));
+              }).length
+            : 0;
+          const submittedGroupCount = isMultiGroup
+            ? groupMembers.filter(member => Boolean(member.vault_submitted_at || member.vault_pin_set)).length
+            : 0;
+
+          const buildGroupWaMessage = () => {
+            const lines = groupMembers.map((member, idx) => {
+              const memberToken = member.vault_setup_token || member.id || "";
+              const memberUrl = `${activeBaseUrl}/vault-setup?token=${encodeURIComponent(memberToken)}`;
+              const detail = [member.nuansa, member.inisial ? `Inisial ${member.inisial}` : ""].filter(Boolean).join(" · ");
+              const title = detail
+                ? `${member.product_name || "Karya A Chapter"} (${detail})`
+                : member.product_name || "Karya A Chapter";
+              return `Karya ${member.group_item_index || idx + 1} — ${title}\n${memberUrl}`;
+            });
+            return `Halo ${customerName}, DP manual untuk pesanan ${order.group_number || order.order_number || order.id} (${groupMembers.length} karya) sudah dikonfirmasi.\n\nSetiap karya mendapatkan 1 QR Memory Vault terpisah. Berikut link rahasia Memory Vault untuk masing-masing karya:\n\n${lines.join("\n\n")}`;
+          };
+
+          const singleWaText = isMultiGroup
+            ? `Halo ${customerName}, DP manual untuk pesanan ${order.group_number || order.order_number || order.id} (Karya ${order.group_item_index || 1} dari ${order.group_item_count || groupMembers.length} — ${order.product_name || "Karya A Chapter"}) sudah dikonfirmasi. Berikut link rahasia Memory Vault A Chapter: ${vaultUrl}`
+            : `Halo ${customerName}, DP manual untuk pesanan ${order.order_number || order.id} sudah dikonfirmasi. Berikut link rahasia Memory Vault A Chapter: ${vaultUrl}`;
+
           return (
-            <div className="admin-list-item admin-order-row" key={order.id || `${order.whatsapp}-${order.created_at}`}>
+            <div key={order.id || `${order.whatsapp}-${order.created_at}`}>
+              {showGroupHeader && (
+                <div
+                  className="admin-order-group-bar"
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "0.75rem",
+                    padding: "0.75rem 1rem",
+                    marginBottom: "0.35rem",
+                    borderRadius: "12px",
+                    border: "1px solid rgba(107, 31, 42, 0.24)",
+                    background: "rgba(107, 31, 42, 0.05)",
+                  }}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.18rem" }}>
+                    <strong style={{ fontSize: "0.86rem", color: "#4a1019" }}>
+                      Grup {order.group_number || order.group_id?.slice(0, 8)} · {customerName} ({groupMembers.length} Karya = {groupMembers.length} QR Terpisah)
+                    </strong>
+                    <span style={{ fontSize: "0.76rem", color: "#5e4a4e" }}>
+                      {submittedGroupCount}/{groupMembers.length} Memory Vault terisi · {readyGroupQrCount}/{groupMembers.length} QR siap diunduh
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+                    <button
+                      type="button"
+                      className="admin-outline-btn"
+                      onClick={() => void (async () => {
+                        try {
+                          await navigator.clipboard.writeText(buildGroupWaMessage());
+                          showToast(`Semua ${groupMembers.length} link Vault grup berhasil disalin.`, "success");
+                        } catch {
+                          showToast("Gagal menyalin link Vault grup.", "alert");
+                        }
+                      })()}
+                    >
+                      Salin Semua Link ({groupMembers.length})
+                    </button>
+                    <a
+                      className="admin-outline-btn"
+                      href={`https://wa.me/${normalizeWhatsApp(order.whatsapp)}?text=${encodeURIComponent(buildGroupWaMessage())}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Kirim Semua Link WA ({groupMembers.length} Karya)
+                    </a>
+                    <button
+                      type="button"
+                      className="admin-order-sync-btn"
+                      disabled={readyGroupQrCount === 0}
+                      onClick={() => startGroupQrDownload(groupMembers)}
+                    >
+                      <Download size={14} aria-hidden="true" /> Unduh Semua QR ({readyGroupQrCount})
+                    </button>
+                  </div>
+                </div>
+              )}
+            <div className="admin-list-item admin-order-row">
               <div className="admin-order-main">
                 <div className="admin-order-primary">
                   <div className="admin-order-heading">
@@ -2084,13 +2243,11 @@ export default function Admin() {
                   className="admin-outline-btn"
                   aria-label={`Kirim link Vault melalui WhatsApp kepada ${customerName}`}
                   aria-disabled={!order.id}
-                  href={`https://wa.me/${normalizeWhatsApp(order.whatsapp)}?text=${encodeURIComponent(
-                    `Halo ${customerName}, DP manual untuk pesanan ${order.order_number || order.id} sudah dikonfirmasi. Berikut link rahasia Memory Vault A Chapter: ${vaultUrl}`
-                  )}`}
+                  href={`https://wa.me/${normalizeWhatsApp(order.whatsapp)}?text=${encodeURIComponent(singleWaText)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Kirim Link WA
+                  {isMultiGroup ? `Kirim Link Karya ${order.group_item_index || 1}` : "Kirim Link WA"}
                 </a>
                 <button
                   type="button"
@@ -2113,8 +2270,10 @@ export default function Admin() {
                 </button>
               </div>
             </div>
+            </div>
           );
-        })}
+        });
+        })()}
       </div>
       {hasMorePreOrders && (
         <div className="admin-load-more">
@@ -2124,14 +2283,15 @@ export default function Admin() {
         </div>
       )}
 
-      {orderQrDownloadTarget && (
+      {activeOrderQrTarget && (
         <div
           ref={orderQrRef}
           aria-hidden="true"
           style={{ position: "fixed", left: "-10000px", top: 0 }}
         >
           <QRCode
-            value={orderQrDownloadTarget.url}
+            key={activeOrderQrTarget.url}
+            value={activeOrderQrTarget.url}
             size={1040}
             fgColor="#111111"
             bgColor="#ffffff"

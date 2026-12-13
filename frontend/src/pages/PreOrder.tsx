@@ -49,7 +49,7 @@ export default function PreOrder() {
   const [catalog, setCatalog] = useState<CatalogProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<ReservationDraftItem[]>(() => loadReservationDraft());
-  const [whatsappNumber, setWhatsappNumber] = useState("6281380046150");
+  const [whatsappNumber, setWhatsappNumber] = useState("62818575645");
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<SuccessState | null>(null);
   const [buyer, setBuyer] = useState({
@@ -93,7 +93,7 @@ export default function PreOrder() {
       .finally(() => setLoading(false));
 
     fetchWhatsAppNumber()
-      .then(number => setWhatsappNumber(normalizeWhatsApp(number) || "6281380046150"))
+      .then(number => setWhatsappNumber(normalizeWhatsApp(number) || "62818575645"))
       .catch(() => undefined);
   }, []);
 
@@ -230,7 +230,7 @@ export default function PreOrder() {
         shippingAddress: buyer.address,
         isVip: buyer.isVip,
       });
-      const waDigits = normalizeWhatsApp(whatsappNumber) || "6281380046150";
+      const waDigits = normalizeWhatsApp(whatsappNumber) || "62818575645";
       const waUrl = `https://wa.me/${waDigits}?text=${encodeURIComponent(waMessage)}`;
 
       setSuccess({
@@ -286,8 +286,10 @@ export default function PreOrder() {
 
       <div className="reservation-receipt-rows">
         <div className="reservation-receipt-row">
-          <span>Jumlah Karya</span>
-          <strong>{state.itemCount} karya</strong>
+          <span>Jumlah Karya &amp; Smart-QR</span>
+          <strong>
+            {state.itemCount} karya ({state.itemCount} QR Memory Vault terpisah)
+          </strong>
         </div>
         <div className="reservation-receipt-row">
           <span>Estimasi Harga Karya</span>

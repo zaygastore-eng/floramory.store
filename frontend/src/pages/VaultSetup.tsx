@@ -27,7 +27,7 @@ import BrandLogo from "@/components/BrandLogo";
 import PhotoboothCameraModal from "@/components/PhotoboothCameraModal";
 import PhotoboothStrip from "@/components/PhotoboothStrip";
 import VaultExperience from "@/pages/VaultExperience";
-import { fetchVaultSetup, fetchWhatsAppNumber, saveVaultSetup, uploadVaultMedia, type PreOrder } from "@/lib/api";
+import { fetchVaultSetup, fetchWhatsAppNumber, saveVaultSetup, uploadVaultMedia, type PreOrder, type VaultGroupItem } from "@/lib/api";
 import { classifyMedia, parseSpotifyEmbedUrl, parseYouTubeEmbedUrl, parseGoogleDriveEmbedUrl } from "@/lib/media";
 import { compressVaultPhoto, formatBytes, type CompressedImageResult } from "@/lib/imageCompression";
 import { applyNoIndexMeta } from "@/lib/seo";
@@ -112,6 +112,7 @@ function emptyPhotoSlots(): PhotoSlot[] {
 export default function VaultSetup() {
   const [orderId, setOrderId] = useState("");
   const [order, setOrder] = useState<PreOrder | null>(null);
+  const [groupItems, setGroupItems] = useState<VaultGroupItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
   const [dpRequired, setDpRequired] = useState(false);
@@ -188,10 +189,16 @@ export default function VaultSetup() {
       return;
     }
     setOrder(result.order);
+    setGroupItems(Array.isArray(result.groupItems) ? result.groupItems : []);
     setVaultLocked(Boolean(result.vaultLocked));
     setDpRequired(Boolean(result.dpRequired));
     setPersonalMessage(result.order.personal_message || "");
     setAudioMessage(result.order.vault_audio_message || "");
+    setSecretClue("");
+    setSecretWord("");
+    setSecretWordConfirm("");
+    setCustomPin("");
+    setPinConfirm("");
 
     const savedPhotos = Array.isArray(result.order.vault_photos) ? result.order.vault_photos : [];
     const merged = [...savedPhotos];
@@ -218,6 +225,8 @@ export default function VaultSetup() {
       setAudioPreview("");
       setAudioDuration(0);
     } else {
+      setAudioSource("file");
+      setSpotifyUrl("");
       setAudioUrl(existingAudioUrl);
       setAudioPreview(existingAudioUrl);
       setAudioDuration(result.order.audio_durasi || 0);
@@ -260,6 +269,30 @@ export default function VaultSetup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const switchToGroupItem = async (targetToken: string) => {
+    const cleanToken = targetToken.trim();
+    if (!cleanToken || cleanToken === orderId || saving || loading) return;
+    setLoading(true);
+    setPageError("");
+    setUploadError("");
+    setSaved(false);
+    setSavedPin("");
+    setLockConfirmOpen(false);
+    setPreviewModalOpen(false);
+    setOrderId(cleanToken);
+    try {
+      const nextUrl = `${window.location.pathname}?token=${encodeURIComponent(cleanToken)}`;
+      window.history.replaceState(null, "", nextUrl);
+      const result = await fetchVaultSetup(cleanToken);
+      applyOrder(result);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error) {
+      setPageError(error instanceof Error ? error.message : "Gagal membuka Memory Vault karya tersebut.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const refreshDpStatus = async () => {
     if (!orderId || refreshing) return;
     setRefreshing(true);
@@ -282,7 +315,7 @@ export default function VaultSetup() {
     photoSlotsRef.current = photoSlots;
   }, [photoSlots]);
 
-  const [whatsappNumber, setWhatsappNumber] = useState("6281380046150");
+  const [whatsappNumber, setWhatsappNumber] = useState("62818575645");
   useEffect(() => {
     fetchWhatsAppNumber()
       .then((num) => {
@@ -761,6 +794,13 @@ export default function VaultSetup() {
       setVaultLocked(true);
       setSaved(true);
       setSavedPin(result.pin || customPin.trim());
+      setGroupItems(prev =>
+        prev.map(item =>
+          item.id === order?.id || item.vault_setup_token === orderId
+            ? { ...item, vault_locked: true, vault_submitted_at: new Date().toISOString() }
+            : item
+        )
+      );
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : "Gagal menyimpan Memory Vault.");
     } finally {
@@ -809,6 +849,140 @@ export default function VaultSetup() {
   const whatsappHelpUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
     `Halo A Chapter Concierge, saya ingin menanyakan status konfirmasi DP 50% manual untuk pesanan #${orderLabel}.`
   )}`;
+
+  const lockedGroupCount = groupItems.filter(item => item.vault_locked).length;
+  const nextPendingGroupItem = groupItems.find(
+    item => !item.vault_locked && item.id !== order?.id && item.vault_setup_token !== orderId
+  );
+
+  const renderGroupSwitcher = () => {
+    if (groupItems.length <= 1) return null;
+    return (
+      <section
+        aria-label="Daftar karya dalam pesanan ini"
+        style={{
+          marginBottom: "1.25rem",
+          padding: "1rem 1.15rem",
+          borderRadius: "16px",
+          border: "1px solid rgba(107, 31, 42, 0.22)",
+          background: "linear-gradient(180deg, rgba(255, 252, 247, 0.96), rgba(249, 241, 231, 0.94))",
+          boxShadow: "0 10px 26px rgba(58, 22, 27, 0.06)",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.5rem",
+            marginBottom: "0.75rem",
+          }}
+        >
+          <div>
+            <span
+              style={{
+                display: "block",
+                fontSize: "0.68rem",
+                fontWeight: 700,
+                letterSpacing: "0.14em",
+                textTransform: "uppercase",
+                color: "#7a2c38",
+              }}
+            >
+              PESANAN MULTI-KARYA {order?.group_number ? `· #${order.group_number}` : ""}
+            </span>
+            <strong style={{ fontSize: "0.95rem", color: "#2d161a" }}>
+              {groupItems.length} Karya = {groupItems.length} QR Memory Vault Terpisah
+            </strong>
+          </div>
+          <span
+            style={{
+              fontSize: "0.78rem",
+              fontWeight: 600,
+              padding: "0.28rem 0.7rem",
+              borderRadius: "999px",
+              background: lockedGroupCount === groupItems.length ? "#e7f5ec" : "#f5e9e2",
+              color: lockedGroupCount === groupItems.length ? "#1f6a3c" : "#6b1f2a",
+            }}
+          >
+            {lockedGroupCount} / {groupItems.length} Vault Selesai
+          </span>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))",
+            gap: "0.55rem",
+          }}
+        >
+          {groupItems.map((item) => {
+            const isCurrent = item.id === order?.id || item.vault_setup_token === orderId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={loading || saving || isCurrent}
+                onClick={() => void switchToGroupItem(item.vault_setup_token)}
+                style={{
+                  textAlign: "left",
+                  padding: "0.68rem 0.85rem",
+                  borderRadius: "12px",
+                  border: isCurrent
+                    ? "1.8px solid #6b1f2a"
+                    : item.vault_locked
+                      ? "1px solid rgba(31, 106, 60, 0.35)"
+                      : "1px solid rgba(107, 31, 42, 0.18)",
+                  background: isCurrent
+                    ? "#6b1f2a"
+                    : item.vault_locked
+                      ? "rgba(231, 245, 236, 0.7)"
+                      : "#ffffff",
+                  color: isCurrent ? "#fbf1e4" : "#2d161a",
+                  cursor: isCurrent ? "default" : "pointer",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.2rem",
+                  transition: "transform 0.15s ease, border-color 0.15s ease",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
+                  <span style={{ fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", opacity: isCurrent ? 0.9 : 0.72 }}>
+                    Karya {item.group_item_index} / {groupItems.length}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "0.68rem",
+                      fontWeight: 700,
+                      padding: "0.12rem 0.45rem",
+                      borderRadius: "999px",
+                      background: isCurrent
+                        ? "rgba(251, 241, 228, 0.18)"
+                        : item.vault_locked
+                          ? "rgba(31, 106, 60, 0.15)"
+                          : "rgba(107, 31, 42, 0.1)",
+                      color: isCurrent ? "#fbf1e4" : item.vault_locked ? "#1f6a3c" : "#6b1f2a",
+                    }}
+                  >
+                    {item.vault_locked ? "✓ Selesai" : isCurrent ? "Sedang diisi" : "Belum diisi"}
+                  </span>
+                </div>
+                <strong style={{ fontSize: "0.84rem", lineHeight: 1.25 }}>
+                  {item.product_name || "Karya A Chapter"}
+                </strong>
+                {(item.nuansa || item.inisial) && (
+                  <span style={{ fontSize: "0.72rem", opacity: isCurrent ? 0.86 : 0.68 }}>
+                    {[item.nuansa, item.inisial ? `Inisial ${item.inisial}` : ""].filter(Boolean).join(" · ")}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
 
   return (
     <main className="vault-setup-page public-v2">
@@ -954,6 +1128,8 @@ export default function VaultSetup() {
             </div>
           </section>
         ) : saved || vaultLocked ? (
+          <>
+          {renderGroupSwitcher()}
           <section className="vault-setup-card vault-setup-success-card" role="status">
             {/* Logo Resmi A Chapter */}
             <div className="vault-logo" aria-label="A Chapter Botanical Atelier">
@@ -1069,6 +1245,30 @@ export default function VaultSetup() {
               </ol>
             </div>
 
+            {nextPendingGroupItem && (
+              <div
+                style={{
+                  margin: "1.25rem 0 0.5rem",
+                  padding: "1rem 1.1rem",
+                  borderRadius: "14px",
+                  border: "1.5px solid rgba(107, 31, 42, 0.28)",
+                  background: "rgba(107, 31, 42, 0.05)",
+                  textAlign: "center",
+                }}
+              >
+                <p style={{ margin: "0 0 0.7rem", fontSize: "0.88rem", color: "#3a161b", lineHeight: 1.5 }}>
+                  Masih ada <strong>{groupItems.filter(item => !item.vault_locked).length} karya</strong> lagi dalam pesanan ini yang belum diisi Memory Vault-nya.
+                </p>
+                <button
+                  type="button"
+                  className="btn-pill btn-pill-primary"
+                  onClick={() => void switchToGroupItem(nextPendingGroupItem.vault_setup_token)}
+                >
+                  Lanjut Isi Karya {nextPendingGroupItem.group_item_index} ({nextPendingGroupItem.product_name || "Karya Berikutnya"}) →
+                </button>
+              </div>
+            )}
+
             <div className="vault-actions-group">
               <button
                 type="button"
@@ -1082,8 +1282,10 @@ export default function VaultSetup() {
               </a>
             </div>
           </section>
+          </>
         ) : (
           <>
+            {renderGroupSwitcher()}
             {/* Order Info Strip */}
             <div className="vault-setup-meta-bar">
               <div>

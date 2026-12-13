@@ -2,7 +2,7 @@ import { normalizeWhatsApp } from "@/lib/site";
 
 const SUPABASE_URL = String(import.meta.env.VITE_SUPABASE_URL || "").replace(/\/$/, "");
 const SUPABASE_ANON_KEY = String(import.meta.env.VITE_SUPABASE_ANON_KEY || "");
-const FALLBACK_WA_NUMBER = String(import.meta.env.VITE_WA_NUMBER || "6281380046150");
+const FALLBACK_WA_NUMBER = String(import.meta.env.VITE_WA_NUMBER || "62818575645");
 
 const FUNCTIONS_BASE_URL = String(import.meta.env.VITE_SUPABASE_FUNCTIONS_URL || "")
   .replace(/\/$/, "");
@@ -702,9 +702,23 @@ async function callVaultSetup(payload: Record<string, unknown>): Promise<{
   return { status: response.status, data };
 }
 
+export interface VaultGroupItem {
+  id: string;
+  order_number: string;
+  product_name: string;
+  nuansa: string;
+  inisial: string;
+  group_item_index: number;
+  group_item_count: number;
+  vault_locked: boolean;
+  vault_submitted_at: string;
+  vault_setup_token: string;
+}
+
 export async function fetchVaultSetup(orderId: string): Promise<{
   ok: boolean;
   order?: PreOrder;
+  groupItems?: VaultGroupItem[];
   message?: string;
   vaultLocked?: boolean;
   vaultExpired?: boolean;
@@ -725,9 +739,27 @@ export async function fetchVaultSetup(orderId: string): Promise<{
       message: String(data.message || "Link tidak valid atau pesanan tidak ditemukan."),
     };
   }
+  const rawGroupItems = Array.isArray(data.group_items) ? data.group_items : [];
+  const groupItems: VaultGroupItem[] = rawGroupItems
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === "object"))
+    .map((entry, idx) => ({
+      id: String(entry.id || "").trim(),
+      order_number: String(entry.order_number || "").trim(),
+      product_name: String(entry.product_name || "").trim(),
+      nuansa: String(entry.nuansa || "").trim(),
+      inisial: String(entry.inisial || "").trim(),
+      group_item_index: Number(entry.group_item_index) || idx + 1,
+      group_item_count: Number(entry.group_item_count) || rawGroupItems.length || 1,
+      vault_locked: entry.vault_locked === true,
+      vault_submitted_at: String(entry.vault_submitted_at || "").trim(),
+      vault_setup_token: String(entry.vault_setup_token || entry.id || "").trim(),
+    }))
+    .filter(item => Boolean(item.id && item.vault_setup_token));
+
   return {
     ok: true,
     order: normalizePreOrder(rawOrder as Partial<PreOrder> & Record<string, unknown>),
+    groupItems,
     vaultLocked: data.vault_locked === true,
     vaultExpired: data.vault_expired === true,
     dpRequired: data.dp_required === true,
@@ -1696,6 +1728,7 @@ export async function createGroupPreOrder(
         qty: Math.max(1, Math.floor(Number(item.qty) || 1)),
         nuansa: item.nuansa,
         inisial: item.inisial.trim(),
+        video_addon: item.video_addon === true,
       })),
       website: meta.honeypot || "",
       fill_ms: Number.isFinite(meta.fillMs) ? meta.fillMs : 0,
