@@ -401,11 +401,11 @@ export default function Home() {
                 </span>
                 <h1 className="lp-hero-title" aria-label="Where Every Flower Tells Your Chapter">
                   <img
-                    src="/landing/hero-title-lockup.webp"
+                    src="/landing/hero-title-lockup.png"
                     alt="Where Every Flower Tells Your Chapter"
                     className="lp-hero-title-image lp-desktop-only"
-                    width="2829"
-                    height="535"
+                    width="1920"
+                    height="363"
                     loading="eager"
                     decoding="async"
                   />
