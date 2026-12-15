@@ -282,11 +282,11 @@
   .atelier-footer-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-    padding: 2.5rem 0 1rem;
+    padding: 2rem 0 0.75rem;
   }
 
   .atelier-footer-col {
-    padding: 1.5rem 0;
+    padding: 1.15rem 0;
     border-bottom: 1px solid rgba(251, 248, 243, 0.14);
   }
 
@@ -298,8 +298,20 @@
     border-bottom: 0;
   }
 
+  .atelier-footer nav.atelier-footer-col .atelier-footer-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem 0.9rem;
+  }
+
+  .atelier-footer-links a,
+  .atelier-footer-links span {
+    min-height: 32px;
+    font-size: 0.84rem;
+  }
+
   .atelier-footer-title {
-    margin-bottom: 0.6rem;
+    margin-bottom: 0.5rem;
   }
 
   .atelier-footer-bottom {
@@ -307,7 +319,7 @@
     flex-direction: column;
     justify-content: center;
     gap: 0.35rem;
-    padding: 1rem 0 1.5rem;
+    padding: 1rem 0 1.35rem;
   }
 
   .atelier-footer-bottom > span {
@@ -351,6 +363,7 @@
 .product-slider-track.is-dragging {
   cursor: grabbing;
   scroll-behavior: auto;
+  scroll-snap-type: none;
   user-select: none;
 }
 

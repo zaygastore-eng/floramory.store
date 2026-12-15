@@ -122,16 +122,46 @@ export default function VaultShowcase() {
         <header className="vs-header">
           <span className="vs-eyebrow">SMART QR MEMORY VAULT</span>
           <h2 className="vs-title">Kenangan, Siap Dibuka Kembali</h2>
-          <p className="vs-subtitle">
+          <p className="vs-subtitle vs-desktop-only">
             Coba langsung momen penerima saat memindai kode QR: ketuk pembuka untuk memutar suara latar,
             lihat amplop surat terbuka dengan tulisan bergerak, lalu saksikan foto kenangan hadir otomatis.
+          </p>
+          <p className="vs-subtitle vs-mobile-only">
+            Pilih suasana, lalu ketuk kartu di bawah untuk merasakan momen saat kode QR dipindai.
           </p>
         </header>
 
         <div className="vs-stage vs-concept-stage">
+          {/* ── KHUSUS MOBILE: Pilihan cepat 4 suasana langsung di atas preview ── */}
+          <div className="vs-mobile-skin-bar vs-mobile-only" role="radiogroup" aria-label="Pilih suasana tampilan vault">
+            {DEMO_SKINS.map((skin) => {
+              const active = selectedSkin === skin.id;
+              return (
+                <button
+                  key={skin.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`vs-mobile-skin-chip${active ? " is-active" : ""}`}
+                  onClick={() => setSelectedSkin(skin.id)}
+                >
+                  <span
+                    className="vs-mobile-skin-dot"
+                    style={{
+                      backgroundColor: skin.dot,
+                      boxShadow: `inset 0 0 0 1.5px ${skin.accent}55`,
+                    }}
+                    aria-hidden="true"
+                  />
+                  <span>{skin.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="vs-concept-grid">
-            {/* ── KIRI: ATELIER CONFIGURATOR 3 TAB ── */}
-            <div className="vs-concept-info">
+            {/* ── KIRI: ATELIER CONFIGURATOR 3 TAB (DESKTOP ONLY) ── */}
+            <div className="vs-concept-info vs-desktop-only">
               <div className="vs-concept-head">
                 <span className="vs-panel-kicker">SIMULASI INTERAKTIF · ALUR ROMANTIS</span>
                 <h3 className="vs-panel-heading">Surat Terbuka, Foto Menyusul</h3>
@@ -381,11 +411,11 @@ export default function VaultShowcase() {
               </div>
             </div>
 
-            {/* ── KANAN: PANGGUNG MOCKUP PONSEL + KONTROL PREVIEW ── */}
+            {/* ── KANAN: PANGGUNG MOCKUP PONSEL (DESKTOP) / PREVIEW KARTU BERSIH (MOBILE) ── */}
             <div className="vs-phone-stage">
               <div className="vs-phone-pedestal">
-                <div className="vs-phone-frame" aria-label="Simulasi layar ponsel penerima QR Vault">
-                  <div className="vs-phone-top-bezel">
+                <div className="vs-phone-frame" aria-label="Simulasi tampilan penerima QR Vault">
+                  <div className="vs-phone-top-bezel vs-desktop-only">
                     <span className="vs-phone-notch" aria-hidden="true" />
                   </div>
                   <div ref={phoneScrollRef} className="vs-phone-screen">
@@ -464,7 +494,7 @@ export default function VaultShowcase() {
                   })}
                 </div>
 
-                <p className="vs-phone-caption">
+                <p className="vs-phone-caption vs-desktop-only">
                   Ketuk &ldquo;Buka Surat Kenangan&rdquo; di layar untuk melihat alur otomatis
                 </p>
               </div>

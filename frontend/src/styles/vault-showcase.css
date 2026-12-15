@@ -1285,8 +1285,70 @@
   gap: 0.75rem;
 }
 
+/* ── VISIBILITY HELPERS (DESKTOP VS MOBILE) ── */
+.vs-mobile-only {
+  display: none;
+}
+
+.vs-mobile-skin-bar {
+  width: 100%;
+  box-sizing: border-box;
+  gap: 0.45rem;
+}
+
+.vs-mobile-skin-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  min-height: 38px;
+  padding: 0.42rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(83, 27, 33, 0.16);
+  background: #ffffff;
+  color: #4a2a2e;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.vs-mobile-skin-chip.is-active {
+  background: #531b21;
+  border-color: #531b21;
+  color: #fbf3ea;
+  box-shadow: 0 4px 12px rgba(83, 27, 33, 0.2);
+}
+
+.vs-mobile-skin-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  border: 1px solid rgba(83, 27, 33, 0.25);
+}
+
+.vs-mobile-skin-chip.is-active .vs-mobile-skin-dot {
+  border-color: rgba(251, 243, 234, 0.65);
+}
+
 /* ── RESPONSIVE ── */
 @media (max-width: 960px) {
+  .vs-desktop-only {
+    display: none !important;
+  }
+
+  .vs-mobile-only {
+    display: block;
+  }
+
+  .vs-mobile-skin-bar.vs-mobile-only {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .vs-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1298,73 +1360,89 @@
   .vs-video-grid,
   .vs-concept-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .vs-phone-frame {
-    height: 540px;
+    gap: 1rem;
   }
 
   .vs-stage {
     min-height: 0;
+    padding: 1.15rem;
+    gap: 1rem;
+  }
+
+  .vs-phone-pedestal {
+    max-width: 100%;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    gap: 0.75rem;
+  }
+
+  /* Di mobile: preview kartu bersih penuh lebar tanpa bezel & notch HP palsu */
+  .vs-phone-frame {
+    max-width: 440px;
+    height: 480px;
+    padding: 0;
+    border-radius: 18px;
+    background: #ffffff;
+    border: 1px solid rgba(83, 27, 33, 0.16);
+    box-shadow: 0 14px 32px rgba(58, 22, 27, 0.12);
+  }
+
+  .vs-phone-screen {
+    border-radius: 17px;
+    scrollbar-width: none;
+  }
+
+  .vs-phone-screen::-webkit-scrollbar {
+    display: none;
   }
 }
 
 @media (max-width: 560px) {
+  .vs-section {
+    padding: 2.4rem 0.9rem 2.75rem;
+  }
+
+  .vs-header {
+    margin-bottom: 1.25rem;
+  }
+
+  .vs-title {
+    font-size: clamp(2rem, 9vw, 2.55rem);
+  }
+
+  .vs-subtitle {
+    font-size: 0.88rem;
+    line-height: 1.55;
+  }
+
   .vs-stage {
-    padding: 1.1rem 0.9rem;
-    border-radius: 16px;
-    gap: 1.25rem;
+    padding: 0.9rem;
+    border-radius: 18px;
+    gap: 0.9rem;
   }
 
-  .vs-config-tabs {
-    width: 100%;
-    box-sizing: border-box;
+  .vs-mobile-skin-bar.vs-mobile-only {
+    gap: 0.4rem;
   }
 
-  .vs-config-tab {
-    padding: 0.54rem 0.35rem;
-    font-size: 0.75rem;
-    white-space: nowrap;
-  }
-
-  .vs-skin-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .vs-skin-card {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 0.7rem 0.78rem;
-  }
-
-  .vs-config-panel {
-    width: 100%;
-    box-sizing: border-box;
-    min-height: 0;
-    padding: 0.95rem 0.85rem;
-    border-radius: 14px;
-  }
-
-  .vs-chip-btn {
-    padding: 0.38rem 0.65rem;
-    font-size: 0.74rem;
-  }
-
-  .vs-phone-pedestal {
-    padding: 0.9rem 0.65rem 0.9rem;
-    border-radius: 20px;
-    gap: 0.75rem;
+  .vs-mobile-skin-chip {
+    min-height: 38px;
+    padding: 0.4rem 0.55rem;
+    font-size: 0.76rem;
   }
 
   .vs-phone-frame {
-    max-width: 310px;
-    height: 500px;
-    border-radius: 30px;
-    padding: 8px;
+    max-width: 100%;
+    height: 450px;
+    border-radius: 16px;
+    padding: 0;
   }
 
   .vs-phone-screen {
-    border-radius: 22px;
+    border-radius: 15px;
   }
 
   .vs-preview-dock {
@@ -1374,17 +1452,18 @@
     max-width: 100%;
     box-sizing: border-box;
     border-radius: 14px;
-    gap: 0.2rem;
-    padding: 0.24rem;
+    gap: 0.25rem;
+    padding: 0.28rem;
   }
 
   .vs-preview-dock-btn {
     flex-direction: column;
     justify-content: center;
-    gap: 0.18rem;
-    padding: 0.42rem 0.2rem;
+    gap: 0.22rem;
+    min-height: 44px;
+    padding: 0.4rem 0.2rem;
     border-radius: 10px;
-    font-size: 0.66rem;
+    font-size: 0.72rem;
     min-width: 0;
     white-space: nowrap;
   }
@@ -1393,7 +1472,12 @@
     flex-direction: column;
     align-items: stretch;
     text-align: center;
-    gap: 0.8rem;
+    gap: 0.75rem;
+    padding-top: 0.95rem;
+  }
+
+  .vs-panel-cta-note {
+    font-size: 0.82rem;
   }
 
   .vs-panel-cta-btns {

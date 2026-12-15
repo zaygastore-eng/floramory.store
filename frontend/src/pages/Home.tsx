@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
+import { Flower2, QrCode, Sparkles } from "lucide-react";
 import ProductImage from "@/components/ProductImage";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
@@ -110,11 +111,11 @@ function ProductCard({
 const faqItems = [
   {
     q: "Apa itu A Chapter & Fitur Smart-QR?",
-    a: " A Chapter adalah kerajinan botani abadi (preserved artware) yang dilengkapi teknologi Smart-QR Code untuk menyimpan kenangan digital (album foto, video, atau musik) di dalam karya resin."
+    a: "A Chapter adalah kerajinan botani abadi (preserved artware) yang dilengkapi teknologi Smart-QR Code untuk menyimpan kenangan digital (album foto, video, atau musik) di dalam karya resin."
   },
   {
     q: "Bagaimana cara kustomisasi produknya?",
-    a: " Kamu bisa memilih nuansa palet warna (Crimson Romance, Bridgerton Blue, Classic Ivory, atau Custom), menambahkan inisial huruf/angka (khusus Keychain & Bag Charm, opsional), serta menyematkan kenangan digital pribadi saat mengisi halaman pre-order."
+    a: "Anda bisa memilih nuansa palet warna (Crimson Romance, Bridgerton Blue, Classic Ivory, atau Custom), menambahkan inisial huruf/angka (khusus Keychain & Bag Charm, opsional), serta menyematkan kenangan digital pribadi saat mengisi halaman pre-order."
   },
   {
     q: "Bagaimana sistem pembayaran dan pre-order-nya?",
@@ -127,13 +128,15 @@ const faqItems = [
   {
     q: "Apakah bunga di dalam resin bisa layu?",
     a: "Tidak. Kami menggunakan bunga asli berkualitas tinggi yang diawetkan (preserved flowers) dan disegel rapat dengan resin bening premium agar keindahannya bertahan selamanya."
-  } 
+  }
 ];
 
 
 export default function Home() {
   const [, navigate] = useLocation();
   const [chapterProducts, setChapterProducts] = useState<CatalogProduct[]>([]);
+  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [activeFaq, setActiveFaq] = useState<number | null>(null);
   const toggleFaq = (index: number) => {
     setActiveFaq(current => current === index ? null : index);
@@ -154,6 +157,28 @@ export default function Home() {
     });
   };
 
+  const scrollToSlide = (index: number) => {
+    const track = productSliderRef.current;
+    if (!track) return;
+    const target = track.children[index] as HTMLElement | undefined;
+    if (!target) return;
+    track.scrollTo({
+      left: target.offsetLeft - track.offsetLeft,
+      behavior: "smooth",
+    });
+  };
+
+  const handleSliderScroll = () => {
+    const track = productSliderRef.current;
+    if (!track || track.children.length === 0) return;
+    const firstItem = track.children[0] as HTMLElement;
+    const itemWidth = firstItem.offsetWidth + 16;
+    if (itemWidth <= 0) return;
+    const nextIndex = Math.round(track.scrollLeft / itemWidth);
+    const clamped = Math.max(0, Math.min(track.children.length - 1, nextIndex));
+    setActiveSlideIndex(clamped);
+  };
+
   const handleMouseDown = (e: React.MouseEvent) => {
     if (!productSliderRef.current) return;
     setIsDragging(true);
@@ -164,10 +189,12 @@ export default function Home() {
 
   const handleMouseLeave = () => {
     setIsDragging(false);
+    setHasMoved(false);
   };
 
   const handleMouseUp = () => {
     setIsDragging(false);
+    window.setTimeout(() => setHasMoved(false), 0);
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
@@ -218,14 +245,25 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     fetchCatalogProducts("framed")
-      .then(items => setChapterProducts(items.filter(product => !product.isFallback)))
-      .catch(() => setChapterProducts([]));
+      .then(items => {
+        if (active) setChapterProducts(items.filter(product => !product.isFallback));
+      })
+      .catch(() => {
+        if (active) setChapterProducts([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingProducts(false);
+      });
     fetchHeroConfig()
       .then(config => {
-        if (config) setHeroConfig(config);
+        if (active && config) setHeroConfig(config);
       })
       .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -262,7 +300,8 @@ export default function Home() {
     <div className="product-slider-wrapper">
       <div
         ref={productSliderRef}
-        className={`product-slider-track ${isDragging ? "is-dragging" : ""}`}
+        className={`product-slider-track${isDragging ? " is-dragging" : ""}${items.length === 1 ? " is-single-item" : ""}`}
+        onScroll={handleSliderScroll}
         onMouseDown={handleMouseDown}
         onMouseLeave={handleMouseLeave}
         onMouseUp={handleMouseUp}
@@ -279,6 +318,37 @@ export default function Home() {
           </div>
         ))}
       </div>
+      {items.length > 1 && (
+        <div className="lp-slider-dots" role="tablist" aria-label="Indikator geser karya pilihan">
+          {items.map((item, idx) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={activeSlideIndex === idx}
+              aria-label={`Lihat karya ${idx + 1}: ${item.nama_produk}`}
+              className={`lp-slider-dot${activeSlideIndex === idx ? " is-active" : ""}`}
+              onClick={() => scrollToSlide(idx)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderProductSkeletons = () => (
+    <div className="product-slider-wrapper" aria-busy="true" aria-label="Memuat karya pilihan">
+      <div className="product-slider-track">
+        {[0, 1, 2, 3].map(idx => (
+          <div key={idx} className="product-slider-item">
+            <div className="lp-product-skeleton">
+              <div className="lp-skeleton-img" />
+              <div className="lp-skeleton-line lp-skeleton-line--title" />
+              <div className="lp-skeleton-line lp-skeleton-line--price" />
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 
@@ -292,6 +362,7 @@ export default function Home() {
     heroConfig?.ctaLink?.trim() && heroConfig.ctaLink.trim() !== "#chapters"
       ? heroConfig.ctaLink.trim()
       : "/shop";
+  const isInternalHeroCta = heroCtaLink.startsWith("/") && !heroCtaLink.startsWith("//");
   const hasCustomHeadline = Boolean(
     heroConfig?.headline?.trim() &&
     heroConfig.headline.trim() !== "Every flower holds a moment,\nevery life deserves an eternal chapter."
@@ -324,23 +395,43 @@ export default function Home() {
                 <h1 className="lp-hero-title lp-hero-title-text">{heroConfig.headline}</h1>
               </>
             ) : (
-              <h1 className="lp-hero-title" aria-label="Where Every Flower Tells Your Chapter">
-                <img
-                  src="/landing/hero-title-lockup.webp"
-                  alt="Where Every Flower Tells Your Chapter"
-                  className="lp-hero-title-image"
-                  width="2829"
-                  height="535"
-                  loading="eager"
-                  decoding="async"
-                />
-              </h1>
+              <>
+                <span className="lp-hero-kicker lp-mobile-only">
+                  PRESERVED FLOWERS · SMART QR VAULT
+                </span>
+                <h1 className="lp-hero-title" aria-label="Where Every Flower Tells Your Chapter">
+                  <img
+                    src="/landing/hero-title-lockup.webp"
+                    alt="Where Every Flower Tells Your Chapter"
+                    className="lp-hero-title-image lp-desktop-only"
+                    width="2829"
+                    height="535"
+                    loading="eager"
+                    decoding="async"
+                  />
+                  <span className="lp-hero-title-mobile lp-mobile-only" aria-hidden="true">
+                    <span className="lp-hero-m-line">Where Every Flower</span>
+                    <span className="lp-hero-m-script">Tells Your Chapter</span>
+                  </span>
+                </h1>
+              </>
             )}
-            <a href={heroCtaLink} className="lp-btn lp-btn--wine lp-hero-cta">
-              {heroCtaText}
-            </a>
+            <div className="lp-hero-actions">
+              {isInternalHeroCta ? (
+                <Link href={heroCtaLink} className="lp-btn lp-btn--wine lp-hero-cta">
+                  {heroCtaText}
+                </Link>
+              ) : (
+                <a href={heroCtaLink} className="lp-btn lp-btn--wine lp-hero-cta">
+                  {heroCtaText}
+                </a>
+              )}
+              <a href="#vault" className="lp-btn lp-btn--ghost-hero lp-mobile-only">
+                Coba Demo Vault ↓
+              </a>
+            </div>
           </div>
-          <a className="lp-hero-scroll" href="#art-of-preserving" aria-label="Gulir ke bawah">
+          <a className="lp-hero-scroll lp-desktop-only" href="#art-of-preserving" aria-label="Gulir ke bawah">
             ⌄
           </a>
         </section>
@@ -352,20 +443,50 @@ export default function Home() {
               <span className="lp-eyebrow">THE ART OF PRESERVING MEMORIES</span>
               <h2 className="lp-intro-title">Some memories are too precious to let wilt.</h2>
               <p>
-                Beberapa memori terlalu berharga untuk dibiarkan layu seiring waktu. Di A Chapter,
-                kami memadukan keindahan kelopak bunga asli dengan teknologi Smart-QR Code di dalam
-                setiap karya.
+                Di A Chapter, kami memadukan keindahan kelopak bunga asli yang diawetkan dengan
+                teknologi Smart-QR Code di dalam setiap karya resin.
               </p>
-              <p>
-                Setiap kali kamu memindai kodenya, video, foto, atau lagu dari babak terbaik hidupmu
-                akan hidup kembali di genggamanmu. Karena setiap bunga berhak menceritakan babak
-                hidupmu!
+              <p className="lp-intro-p-secondary">
+                Setiap kali Anda memindai kodenya, video, foto, surat, atau lagu dari babak terbaik
+                hidup akan hidup kembali di genggaman Anda.
               </p>
+
+              {/* Highlight ringkas khusus mobile menggantikan gambar kolase dekoratif */}
+              <ul className="lp-intro-highlights lp-mobile-only" aria-label="Keunggulan karya A Chapter">
+                <li>
+                  <span className="lp-intro-hl-icon" aria-hidden="true">
+                    <Flower2 size={16} />
+                  </span>
+                  <span>
+                    <strong>Bunga Asli Abadi</strong>
+                    <small>Preserved flowers dalam resin bening</small>
+                  </span>
+                </li>
+                <li>
+                  <span className="lp-intro-hl-icon" aria-hidden="true">
+                    <QrCode size={16} />
+                  </span>
+                  <span>
+                    <strong>Smart-QR Seumur Hidup</strong>
+                    <small>Simpan foto, surat, audio &amp; video privat</small>
+                  </span>
+                </li>
+                <li>
+                  <span className="lp-intro-hl-icon" aria-hidden="true">
+                    <Sparkles size={16} />
+                  </span>
+                  <span>
+                    <strong>Bespoke Atelier</strong>
+                    <small>Kustom nuansa warna &amp; monogram</small>
+                  </span>
+                </li>
+              </ul>
+
               <a href="#chapters" className="lp-btn lp-btn--outline">
                 Jelajahi Koleksi
               </a>
             </div>
-            <div className="lp-intro-art lp-reveal" aria-hidden="true">
+            <div className="lp-intro-art lp-reveal lp-desktop-only" aria-hidden="true">
               <img src="/landing/intro-collage.webp" alt="" loading="lazy" />
             </div>
           </section>
@@ -379,7 +500,9 @@ export default function Home() {
             </div>
 
             <div className="lp-products-body">
-              {showcaseProducts.length > 0 ? (
+              {isLoadingProducts ? (
+                renderProductSkeletons()
+              ) : showcaseProducts.length > 0 ? (
                 renderProductGrid(showcaseProducts)
               ) : (
                 <p className="lp-products-empty">
@@ -388,7 +511,7 @@ export default function Home() {
               )}
               <div className="lp-products-actions">
                 {showcaseProducts.length > 1 && (
-                  <div className="slider-nav-btns" aria-label="Navigasi geser produk">
+                  <div className="slider-nav-btns lp-desktop-only" aria-label="Navigasi geser produk">
                     <button
                       type="button"
                       className="slider-nav-btn prev"
@@ -422,7 +545,7 @@ export default function Home() {
               <header className="lp-reserve-head">
                 <span className="lp-eyebrow">BESPOKE PRE-ORDER</span>
                 <h2 className="lp-script">Dari karya pilihan hingga ke rumah Anda.</h2>
-                <p>
+                <p className="lp-desktop-only">
                   Pilih karya dan atur warnanya, lalu isi data pemesan di halaman
                   pre-order. Atelier akan mengonfirmasi ketersediaan, ongkos kirim, dan
                   pembayaran DP 50% secara manual melalui WhatsApp.
@@ -432,20 +555,26 @@ export default function Home() {
               <ol className="lp-reserve-steps">
                 <li>
                   <span className="lp-reserve-num">01</span>
-                  <h3>Pilih &amp; atur karya</h3>
-                  <p>Buka halaman karya, pilih nuansa warna, jumlah, dan inisial monogram.</p>
-                  <Link href="/shop" className="lp-reserve-link">Jelajahi koleksi →</Link>
+                  <div className="lp-reserve-content">
+                    <h3>Pilih &amp; atur karya</h3>
+                    <p>Buka halaman karya, pilih nuansa warna, jumlah, dan inisial monogram.</p>
+                    <Link href="/shop" className="lp-reserve-link">Jelajahi koleksi →</Link>
+                  </div>
                 </li>
                 <li>
                   <span className="lp-reserve-num">02</span>
-                  <h3>Klik pre-order &amp; isi data</h3>
-                  <p>Lengkapi nama, WhatsApp, dan data pengiriman opsional di halaman pre-order.</p>
-                  <Link href="/pre-order" className="lp-reserve-link">Buka pre-order →</Link>
+                  <div className="lp-reserve-content">
+                    <h3>Klik pre-order &amp; isi data</h3>
+                    <p>Lengkapi nama, WhatsApp, dan data pengiriman opsional di halaman pre-order.</p>
+                    <Link href="/pre-order" className="lp-reserve-link">Buka pre-order →</Link>
+                  </div>
                 </li>
                 <li>
                   <span className="lp-reserve-num">03</span>
-                  <h3>Konfirmasi &amp; DP manual</h3>
-                  <p>Concierge menghubungi Anda via WhatsApp untuk konfirmasi dan instruksi DP 50%.</p>
+                  <div className="lp-reserve-content">
+                    <h3>Konfirmasi &amp; DP manual</h3>
+                    <p>Concierge menghubungi Anda via WhatsApp untuk konfirmasi dan instruksi DP 50%.</p>
+                  </div>
                 </li>
               </ol>
             </div>
@@ -460,7 +589,7 @@ export default function Home() {
               <div className="lp-faq-head">
                 <span className="lp-eyebrow">FREQUENTLY ASKED QUESTIONS</span>
                 <h2 className="lp-script">A letter for every question</h2>
-                <p>
+                <p className="lp-desktop-only">
                   Setiap detail kecil kami jaga seperti surat berharga. Temukan jawaban atas
                   pertanyaan yang paling sering kami terima.
                 </p>
@@ -487,9 +616,11 @@ export default function Home() {
                         role="region"
                         aria-labelledby={`faq-btn-${index}`}
                         className="faq-answer-panel"
-                        style={{ maxHeight: isOpen ? "260px" : "0" }}
+                        aria-hidden={!isOpen}
                       >
-                        <p className="faq-answer-text">{item.a}</p>
+                        <div className="faq-answer-inner">
+                          <p className="faq-answer-text">{item.a}</p>
+                        </div>
                       </div>
                     </div>
                   );
