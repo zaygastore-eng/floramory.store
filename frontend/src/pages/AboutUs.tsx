@@ -126,9 +126,9 @@ export default function AboutUs() {
 
               <div className="science-card">
                 <span className="science-num">03</span>
-                <h3 className="science-title">Micro-Vault Embedment</h3>
+                <h3 className="science-title">Smart-QR Memory Vault</h3>
                 <p className="science-desc">
-                  Di dasar setiap blok resin, kurator menanamkan micro-chip permanen yang terhubung ke cloud server aman seumur hidup. Tanpa baterai, tahan air, dan dapat dipindai langsung oleh kamera smartphone apa pun.
+                  Pada setiap karya botani, kurator menyematkan Smart-QR permanen yang terhubung ke cloud server aman seumur hidup. Tanpa baterai, tahan air, dan dapat dipindai langsung oleh kamera smartphone apa pun.
                 </p>
               </div>
             </div>
@@ -175,7 +175,7 @@ export default function AboutUs() {
                   <p className="studio-step-label">Precision Crystal Casting</p>
                 </div>
                 <p className="studio-item-desc">
-                  Penuangan resin bening bertahap bebas gelembung bersama penanaman micro-chip fisik.
+                  Penuangan resin bening bertahap bebas gelembung bersama penyematan Smart-QR permanen.
                 </p>
               </div>
             </div>

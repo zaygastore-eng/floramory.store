@@ -1,34 +1,34 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { checkDbRateLimit } from "../_shared/rate-limit.ts";
+import {
+  isValidEmail,
+  maskEmail,
+  normalizeEmail,
+  otpEmailLayout,
+  sendCustomerEmail,
+} from "../_shared/email.ts";
 
 // ============================================================
 // A Chapter — Edge Function: vault-otp
 // ============================================================
-// Satu-satunya pintu untuk membaca isi Memory Vault. Kolom sensitif
-// (surat, foto, audio, video, nama penerima) sudah dicabut dari role
-// anon, jadi OTP WhatsApp (atau PIN lama untuk arsip) benar-benar
-// menjadi gerbang akses — bukan sekadar lapisan UI.
+// Satu-satunya pintu untuk membaca isi Memory Vault penerima.
+// Kolom sensitif sudah dicabut dari role anon, sehingga Kata Unik
+// (passphrase SHA-256 salted) menjadi gerbang akses server-side.
 //
 // Aksi:
 //   { action: "preview", product_id }
-//     -> metadata aman + auth_mode ("whatsapp_otp" | "pin" | "none")
-//        + masked_whatsapp + cooldown_seconds.
-//   { action: "request_otp", product_id }
-//     -> buat kode OTP 6 digit, simpan SHA-256 hash (berlaku 5 menit),
-//        kirim via Meta WhatsApp Cloud API ke products.recipient_whatsapp.
-//   { action: "open", product_id, pin }   -> verifikasi OTP atau PIN
-//   { action: "open", product_id, token } -> buka ulang sesi 7 hari
+//     -> metadata aman + auth_mode ("passphrase" | "none") + clue + masked email pemulihan
+//   { action: "open", product_id, passphrase } -> verifikasi Kata Unik
+//   { action: "open", product_id, token }      -> buka ulang sesi 7 hari
+//   { action: "request_secret_reset_otp", product_id }
+//     -> kirim OTP 6 digit ke email pengirim (Resend) untuk lupa Kata Unik
+//   { action: "confirm_secret_reset", product_id, otp_code, secret_clue, secret_word }
+//     -> verifikasi OTP email & simpan Kata Unik + Petunjuk baru
 // ============================================================
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const UNLOCK_SECRET = Deno.env.get("VAULT_UNLOCK_SECRET") || SERVICE_ROLE_KEY;
-
-const WHATSAPP_PHONE_NUMBER_ID = (Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") || "").trim();
-const WHATSAPP_ACCESS_TOKEN = (Deno.env.get("WHATSAPP_ACCESS_TOKEN") || "").trim();
-const WHATSAPP_OTP_TEMPLATE_NAME = (Deno.env.get("WHATSAPP_OTP_TEMPLATE_NAME") || "vault_otp").trim();
-const WHATSAPP_OTP_TEMPLATE_LANG = (Deno.env.get("WHATSAPP_OTP_TEMPLATE_LANG") || "id").trim();
-const WHATSAPP_API_VERSION = (Deno.env.get("WHATSAPP_API_VERSION") || "v22.0").trim();
 
 const DEFAULT_ORIGIN = "https://www.achapter.my.id";
 const ALLOWED_ORIGINS = new Set([
@@ -48,6 +48,7 @@ function isAllowedOrigin(origin: string): boolean {
 
 const PRODUCT_SELECT = [
   "id",
+  "order_id",
   "nama_produk",
   "tier",
   "harga",
@@ -58,7 +59,6 @@ const PRODUCT_SELECT = [
   "status",
   "nama_pembeli",
   "dari",
-  "recipient_whatsapp",
   "pesan_personal",
   "foto_vault",
   "vault_photos",
@@ -67,30 +67,25 @@ const PRODUCT_SELECT = [
   "vault_letter_style",
   "vault_moment",
   "vault_moment_label",
+  "vault_opening_note",
   "vault_skin",
   "vault_hook_id",
   "audio_url",
   "audio_durasi",
   "vault_audio_message",
   "video_url",
-  "vault_pin_hash",
   "vault_secret_clue",
   "vault_secret_word_hash",
-  "vault_otp_hash",
-  "vault_otp_expires_at",
-  "vault_otp_sent_at",
   "pin_attempts",
   "pin_locked_until",
 ].join(",");
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
-const OTP_TTL_MS = 5 * 60 * 1000; // 5 menit
-const OTP_COOLDOWN_MS = 60 * 1000; // 60 detik antar pengiriman
+const EMAIL_OTP_TTL_MS = 10 * 60 * 1000; // 10 menit
+const EMAIL_OTP_COOLDOWN_MS = 60 * 1000; // 60 detik
 const UNLOCK_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 hari di perangkat yang sama
 
-// Rate limit per-IP (in-memory). Melindungi preview & percobaan OTP/PIN
-// dari enumerasi cepat. Lockout per produk tetap menjadi lapisan utama di DB.
 const MAX_REQUESTS_PER_IP = 40;
 const IP_WINDOW_MS = 10 * 60 * 1000;
 const ipLimiters = new Map<string, number[]>();
@@ -167,6 +162,13 @@ async function hashSecretCode(productId: string, code: string): Promise<string> 
   return toHex(new Uint8Array(digest));
 }
 
+// Kompatibilitas mundur untuk brankas yang tersimpan sebelum perbaikan urutan salt hash.
+async function hashLegacySecretCode(productId: string, code: string): Promise<string> {
+  const data = new TextEncoder().encode(`${productId}:${code.trim()}`);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return toHex(new Uint8Array(digest));
+}
+
 async function hmac(payload: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
@@ -195,27 +197,8 @@ async function verifyUnlockToken(token: string): Promise<string | null> {
   return safeEqual(expected, signature) ? productId : null;
 }
 
-function normalizeWhatsAppDigits(raw: unknown): string {
-  let digits = String(raw || "").replace(/\D/g, "");
-  if (!digits) return "";
-  if (digits.startsWith("0")) digits = `62${digits.slice(1)}`;
-  else if (digits.startsWith("8") && !digits.startsWith("62")) digits = `62${digits}`;
-  return digits.length >= 9 && digits.length <= 16 ? digits : "";
-}
-
-function maskWhatsApp(digits: string): string {
-  if (!digits) return "";
-  if (digits.startsWith("62") && digits.length >= 10) {
-    const prefix = digits.slice(2, 5);
-    const suffix = digits.slice(-4);
-    return `+62 ${prefix}-****-${suffix}`;
-  }
-  const suffix = digits.slice(-4);
-  return `+${digits.slice(0, 2)} ****-${suffix}`;
-}
-
 type ProductRow = Record<string, unknown>;
-type VaultAuthMode = "passphrase" | "whatsapp_otp" | "pin" | "none";
+type VaultAuthMode = "passphrase" | "none";
 
 function publicProduct(product: ProductRow): Record<string, unknown> {
   return {
@@ -231,6 +214,7 @@ function publicProduct(product: ProductRow): Record<string, unknown> {
     dari: product.dari,
     vault_moment: product.vault_moment ?? null,
     vault_moment_label: product.vault_moment_label ?? "",
+    vault_opening_note: product.vault_opening_note ?? "",
     vault_skin: product.vault_skin ?? "noir",
     vault_hook_id: product.vault_hook_id ?? "gift-box",
   };
@@ -255,19 +239,8 @@ function vaultProduct(product: ProductRow): Record<string, unknown> {
   };
 }
 
-function hasSecretWord(product: ProductRow): boolean {
-  return Boolean(String(product.vault_secret_word_hash || "").trim());
-}
-
-function hasPin(product: ProductRow): boolean {
-  return Boolean(String(product.vault_pin_hash || "").trim());
-}
-
 function getAuthMode(product: ProductRow): VaultAuthMode {
-  if (hasSecretWord(product)) return "passphrase";
-  if (normalizeWhatsAppDigits(product.recipient_whatsapp)) return "whatsapp_otp";
-  if (hasPin(product)) return "pin";
-  return "none";
+  return String(product.vault_secret_word_hash || "").trim() ? "passphrase" : "none";
 }
 
 function normalizeSecretWord(value: unknown): string {
@@ -295,79 +268,9 @@ function isLocked(product: ProductRow): boolean {
   return Number.isFinite(timestamp) && timestamp > Date.now();
 }
 
-function getRemainingCooldownSeconds(product: ProductRow): number {
-  const sentAt = String(product.vault_otp_sent_at || "").trim();
-  if (!sentAt) return 0;
-  const elapsed = Date.now() - new Date(sentAt).getTime();
-  if (!Number.isFinite(elapsed) || elapsed >= OTP_COOLDOWN_MS) return 0;
-  return Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000);
-}
-
 function normalizeProductId(value: unknown): string {
   const id = String(value || "").trim().toUpperCase();
   return id.length > 0 && id.length <= 120 ? id : "";
-}
-
-async function sendWhatsAppOtp(
-  recipientDigits: string,
-  otpCode: string
-): Promise<{ ok: boolean; error?: string }> {
-  if (!WHATSAPP_PHONE_NUMBER_ID || !WHATSAPP_ACCESS_TOKEN) {
-    return { ok: false, error: "Layanan WhatsApp OTP belum dikonfigurasi di server." };
-  }
-
-  const endpoint = `https://graph.facebook.com/${WHATSAPP_API_VERSION}/${WHATSAPP_PHONE_NUMBER_ID}/messages`;
-  const payload = {
-    messaging_product: "whatsapp",
-    to: recipientDigits,
-    type: "template",
-    template: {
-      name: WHATSAPP_OTP_TEMPLATE_NAME,
-      language: { code: WHATSAPP_OTP_TEMPLATE_LANG },
-      components: [
-        {
-          type: "body",
-          parameters: [{ type: "text", text: otpCode }],
-        },
-        {
-          type: "button",
-          sub_type: "url",
-          index: "0",
-          parameters: [{ type: "text", text: otpCode }],
-        },
-      ],
-    },
-  };
-
-  try {
-    const resp = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${WHATSAPP_ACCESS_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      const metaMsg =
-        typeof data?.error?.message === "string" ? data.error.message : `HTTP ${resp.status}`;
-      console.error("[VAULT_WA_OTP_ERROR]", metaMsg);
-      return {
-        ok: false,
-        error: "Gagal mengirim kode OTP ke WhatsApp. Silakan coba sesaat lagi atau hubungi Concierge.",
-      };
-    }
-
-    return { ok: true };
-  } catch (err) {
-    console.error("[VAULT_WA_OTP_FETCH_ERROR]", err instanceof Error ? err.message : "fetch failed");
-    return {
-      ok: false,
-      error: "Tidak dapat terhubung ke layanan WhatsApp. Silakan coba lagi.",
-    };
-  }
 }
 
 async function signVaultMediaUrl(
@@ -438,6 +341,39 @@ async function loadProduct(
   return { product: (data as ProductRow | null) ?? null, error: false };
 }
 
+async function loadLinkedOrder(
+  admin: ReturnType<typeof createClient>,
+  orderId: unknown
+): Promise<Record<string, unknown> | null> {
+  const cleanOrderId = String(orderId || "").trim();
+  if (!cleanOrderId) return null;
+  const { data, error } = await admin
+    .from("preorder_orders")
+    .select(
+      "id,order_number,status,customer_email,vault_email_otp_hash,vault_email_otp_expires_at,vault_email_otp_sent_at,vault_email_otp_attempts,vault_email_otp_locked_until,vault_email_otp_purpose"
+    )
+    .eq("id", cleanOrderId)
+    .maybeSingle();
+  if (error || !data) return null;
+  if (String(data.status || "").toLowerCase() === "cancelled") return null;
+  return data as Record<string, unknown>;
+}
+
+function isOrderEmailOtpLocked(order: Record<string, unknown>): boolean {
+  const lockedUntil = String(order.vault_email_otp_locked_until || "").trim();
+  if (!lockedUntil) return false;
+  const ts = new Date(lockedUntil).getTime();
+  return Number.isFinite(ts) && ts > Date.now();
+}
+
+function getOrderEmailOtpCooldownSeconds(order: Record<string, unknown>): number {
+  const sentAt = String(order.vault_email_otp_sent_at || "").trim();
+  if (!sentAt) return 0;
+  const elapsed = Date.now() - new Date(sentAt).getTime();
+  if (!Number.isFinite(elapsed) || elapsed >= EMAIL_OTP_COOLDOWN_MS) return 0;
+  return Math.ceil((EMAIL_OTP_COOLDOWN_MS - elapsed) / 1000);
+}
+
 async function handlePreview(
   req: Request,
   admin: ReturnType<typeof createClient>,
@@ -451,25 +387,35 @@ async function handlePreview(
   if (!product) return json(req, { ok: false, message: "Brankas tidak ditemukan." }, 404);
 
   const authMode = getAuthMode(product);
-  const waDigits = normalizeWhatsAppDigits(product.recipient_whatsapp);
   const locked = isLocked(product);
+
+  let hasRecoveryEmail = false;
+  let maskedRecoveryEmail = "";
+  let recoveryCooldownSeconds = 0;
+  if (authMode === "passphrase" && product.order_id) {
+    const linkedOrder = await loadLinkedOrder(admin, product.order_id);
+    if (linkedOrder) {
+      const email = normalizeEmail(linkedOrder.customer_email);
+      if (isValidEmail(email)) {
+        hasRecoveryEmail = true;
+        maskedRecoveryEmail = maskEmail(email);
+        recoveryCooldownSeconds = getOrderEmailOtpCooldownSeconds(linkedOrder);
+      }
+    }
+  }
 
   const payload: Record<string, unknown> = {
     ok: true,
     product: publicProduct(product),
     auth_mode: authMode,
-    has_pin: authMode !== "none",
     has_vault: hasVault(product),
     locked,
     ...(authMode === "passphrase"
       ? {
           secret_clue: String(product.vault_secret_clue || "").trim(),
-        }
-      : {}),
-    ...(authMode === "whatsapp_otp"
-      ? {
-          masked_whatsapp: maskWhatsApp(waDigits),
-          cooldown_seconds: getRemainingCooldownSeconds(product),
+          has_recovery_email: hasRecoveryEmail,
+          masked_recovery_email: maskedRecoveryEmail,
+          recovery_cooldown_seconds: recoveryCooldownSeconds,
         }
       : {}),
   };
@@ -482,110 +428,6 @@ async function handlePreview(
   return json(req, payload);
 }
 
-async function handleRequestOtp(
-  req: Request,
-  admin: ReturnType<typeof createClient>,
-  body: Record<string, unknown>
-): Promise<Response> {
-  const productId = normalizeProductId(body.product_id);
-  if (!productId) return json(req, { ok: false, message: "ID produk tidak valid." }, 400);
-
-  const { product, error } = await loadProduct(admin, productId);
-  if (error) return json(req, { ok: false, message: "Gagal memuat brankas." }, 500);
-  if (!product) return json(req, { ok: false, message: "Brankas tidak ditemukan." }, 404);
-
-  const recipientDigits = normalizeWhatsAppDigits(product.recipient_whatsapp);
-  if (!recipientDigits) {
-    return json(
-      req,
-      { ok: false, message: "Produk ini tidak menggunakan verifikasi OTP WhatsApp." },
-      400
-    );
-  }
-
-  if (isLocked(product)) {
-    return json(
-      req,
-      {
-        ok: false,
-        locked: true,
-        message: `Terlalu banyak percobaan salah. Coba lagi dalam ${LOCK_MINUTES} menit.`,
-      },
-      429
-    );
-  }
-
-  const cooldown = getRemainingCooldownSeconds(product);
-  if (cooldown > 0) {
-    return json(
-      req,
-      {
-        ok: false,
-        cooldown_seconds: cooldown,
-        message: `Tunggu ${cooldown} detik sebelum meminta kode OTP baru.`,
-      },
-      429
-    );
-  }
-
-  const canonicalId = String(product.id || productId);
-
-  // Maksimal 5 kali kirim OTP per produk dalam 1 jam untuk mencegah spam
-  if (!(await checkDbRateLimit(admin, "vault-otp-send", canonicalId, 5, 60 * 60))) {
-    return json(
-      req,
-      {
-        ok: false,
-        message: "Batas pengiriman kode OTP tercapai. Silakan coba lagi dalam 1 jam atau hubungi Concierge.",
-      },
-      429
-    );
-  }
-
-  const otpCode = generateSixDigitOtp();
-  const otpHash = await hashSecretCode(canonicalId, otpCode);
-  const nowIso = new Date().toISOString();
-  const expiresAtIso = new Date(Date.now() + OTP_TTL_MS).toISOString();
-
-  const { error: saveError } = await admin
-    .from("products")
-    .update({
-      vault_otp_hash: otpHash,
-      vault_otp_expires_at: expiresAtIso,
-      vault_otp_sent_at: nowIso,
-    })
-    .eq("id", product.id);
-
-  if (saveError) {
-    console.error("[VAULT_OTP_ERROR] Could not store OTP hash:", saveError.message);
-    return json(req, { ok: false, message: "Gagal menyiapkan kode OTP." }, 500);
-  }
-
-  const sendResult = await sendWhatsAppOtp(recipientDigits, otpCode);
-  if (!sendResult.ok) {
-    // Batalkan hash & cooldown agar pengguna bisa coba lagi setelah masalah selesai
-    await admin
-      .from("products")
-      .update({
-        vault_otp_hash: null,
-        vault_otp_expires_at: null,
-        vault_otp_sent_at: null,
-      })
-      .eq("id", product.id);
-
-    return json(req, { ok: false, message: sendResult.error }, 502);
-  }
-
-  return json(req, {
-    ok: true,
-    sent: true,
-    masked_whatsapp: maskWhatsApp(recipientDigits),
-    expires_in: Math.floor(OTP_TTL_MS / 1000),
-    cooldown_seconds: Math.floor(OTP_COOLDOWN_MS / 1000),
-    message: `Kode OTP 6 digit telah dikirim ke WhatsApp ${maskWhatsApp(recipientDigits)}.`,
-  });
-}
-
 async function handleOpen(
   req: Request,
   admin: ReturnType<typeof createClient>,
@@ -594,12 +436,12 @@ async function handleOpen(
   const productId = normalizeProductId(body.product_id);
   if (!productId) return json(req, { ok: false, message: "ID produk tidak valid." }, 400);
 
-  const code = String(body.passphrase ?? body.secret_word ?? body.pin ?? body.otp_code ?? "").trim();
+  const code = String(body.passphrase ?? body.secret_word ?? "").trim();
   const token = String(body.token ?? "").trim();
   if (!code && !token) {
     return json(
       req,
-      { ok: false, verified: false, message: "Kata rahasia atau kode verifikasi wajib diisi." },
+      { ok: false, verified: false, message: "Kata unik pembuka brankas wajib diisi." },
       400
     );
   }
@@ -609,9 +451,7 @@ async function handleOpen(
   if (!product) return json(req, { ok: false, verified: false, message: "Brankas tidak ditemukan." }, 404);
 
   const canonicalId = String(product.id || productId);
-  const authMode = getAuthMode(product);
 
-  // Jalur sesi: token HMAC 7 hari, diterbitkan setelah OTP/PIN valid.
   if (token) {
     const tokenProductId = await verifyUnlockToken(token);
     if (tokenProductId && tokenProductId === canonicalId) {
@@ -625,35 +465,20 @@ async function handleOpen(
     if (!code) {
       return json(
         req,
-        {
-          ok: false,
-          verified: false,
-          message:
-            authMode === "passphrase"
-              ? "Sesi brankas sudah kedaluwarsa. Masukkan kata rahasia kembali."
-              : authMode === "whatsapp_otp"
-                ? "Sesi brankas sudah kedaluwarsa. Minta kode OTP baru untuk membuka."
-                : "Sesi brankas sudah kedaluwarsa. Masukkan PIN kembali.",
-        },
+        { ok: false, verified: false, message: "Sesi brankas sudah kedaluwarsa. Masukkan kata unik kembali." },
         401
       );
     }
   }
 
-  if (authMode === "passphrase") {
-    const normalizedWord = normalizeSecretWord(code);
-    const wordCount = normalizedWord ? normalizedWord.split(" ").filter(Boolean).length : 0;
-    if (!normalizedWord || normalizedWord.length > 60 || wordCount > 3) {
-      return json(
-        req,
-        { ok: false, verified: false, message: "Kata rahasia maksimal 3 kata." },
-        400
-      );
-    }
-  } else if (authMode === "whatsapp_otp" && !/^\d{6}$/.test(code)) {
-    return json(req, { ok: false, verified: false, message: "Kode OTP harus berupa 6 digit angka." }, 400);
-  } else if (authMode === "pin" && !/^\d{4,6}$/.test(code)) {
-    return json(req, { ok: false, verified: false, message: "PIN harus berupa 4–6 digit angka." }, 400);
+  const normalizedWord = normalizeSecretWord(code);
+  const wordCount = normalizedWord ? normalizedWord.split(" ").filter(Boolean).length : 0;
+  if (!normalizedWord || normalizedWord.length > 60 || wordCount > 3) {
+    return json(
+      req,
+      { ok: false, verified: false, message: "Kata unik maksimal 3 kata." },
+      400
+    );
   }
 
   if (isLocked(product)) {
@@ -669,71 +494,23 @@ async function handleOpen(
     );
   }
 
-  let attempts = Number(product.pin_attempts) || 0;
-  if (product.pin_locked_until && !isLocked(product)) attempts = 0;
-
-  let isMatch = false;
-
-  if (authMode === "passphrase") {
-    const expectedHash = String(product.vault_secret_word_hash || "").trim();
-    const submittedHash = await hashSecretCode(canonicalId, normalizeSecretWord(code));
-    isMatch = expectedHash.length === 64 && safeEqual(expectedHash, submittedHash);
-  } else if (authMode === "whatsapp_otp") {
-    const expectedOtpHash = String(product.vault_otp_hash || "").trim();
-    const expiresAtRaw = String(product.vault_otp_expires_at || "").trim();
-    const expiresAt = expiresAtRaw ? new Date(expiresAtRaw).getTime() : 0;
-
-    if (!expectedOtpHash || !Number.isFinite(expiresAt) || expiresAt < Date.now()) {
-      return json(
-        req,
-        {
-          ok: false,
-          verified: false,
-          message: "Kode OTP belum diminta atau sudah kedaluwarsa. Klik 'Kirim Kode OTP' terlebih dahulu.",
-        },
-        400
-      );
-    }
-
-    const submittedHash = await hashSecretCode(canonicalId, code);
-    isMatch = expectedOtpHash.length === 64 && safeEqual(expectedOtpHash, submittedHash);
-  } else {
-    const expectedHash = String(product.vault_pin_hash || "").trim();
-    const submittedHash = await hashSecretCode(canonicalId, code);
-    isMatch = expectedHash.length === 64 && safeEqual(expectedHash, submittedHash);
-  }
+  const expectedHash = String(product.vault_secret_word_hash || "").trim();
+  const [submittedHash, legacyHash] = await Promise.all([
+    hashSecretCode(canonicalId, normalizedWord),
+    hashLegacySecretCode(canonicalId, normalizedWord),
+  ]);
+  const isMatch =
+    expectedHash.length === 64 &&
+    (safeEqual(expectedHash, submittedHash) || safeEqual(expectedHash, legacyHash));
 
   if (isMatch) {
-    if (authMode === "passphrase") {
-    const expectedHash = String(product.vault_secret_word_hash || "").trim();
-    const submittedHash = await hashSecretCode(canonicalId, normalizeSecretWord(code));
-    isMatch = expectedHash.length === 64 && safeEqual(expectedHash, submittedHash);
-  } else if (authMode === "whatsapp_otp") {
-      // Atomik single-use: hanya berhasil jika hash OTP masih cocok dan belum dipakai request lain
-      const { data: consumed, error: consumeError } = await admin.rpc("vault_consume_otp", {
-        p_product_id: product.id,
-        p_expected_hash: String(product.vault_otp_hash || "").trim(),
-      });
-      if (consumeError) {
-        console.error("[VAULT_OTP_ERROR] Could not consume OTP:", consumeError.message);
-        return json(req, { ok: false, verified: false, message: "Gagal menyimpan verifikasi." }, 500);
-      }
-      if (!consumed) {
-        return json(
-          req,
-          { ok: false, verified: false, message: "Kode OTP sudah digunakan atau kedaluwarsa. Minta kode baru." },
-          400
-        );
-      }
-    } else {
-      const { error: resetError } = await admin
-        .from("products")
-        .update({ pin_attempts: 0, pin_locked_until: null })
-        .eq("id", product.id);
-      if (resetError) {
-        console.error("[VAULT_OTP_ERROR] Could not reset attempts:", resetError.message);
-        return json(req, { ok: false, verified: false, message: "Gagal menyimpan verifikasi." }, 500);
-      }
+    const { error: resetError } = await admin
+      .from("products")
+      .update({ pin_attempts: 0, pin_locked_until: null })
+      .eq("id", product.id);
+    if (resetError) {
+      console.error("[VAULT_OTP_ERROR] Could not reset attempts:", resetError.message);
+      return json(req, { ok: false, verified: false, message: "Gagal menyimpan verifikasi." }, 500);
     }
 
     return json(req, {
@@ -744,7 +521,6 @@ async function handleOpen(
     });
   }
 
-  // Atomik increment & lockout (SELECT ... FOR UPDATE) untuk mencegah brute-force paralel
   const { data: attemptResult, error: attemptError } = await admin.rpc("vault_record_failed_attempt", {
     p_product_id: product.id,
     p_max_attempts: MAX_ATTEMPTS,
@@ -768,14 +544,262 @@ async function handleOpen(
       attemptsRemaining: Math.max(0, attemptsRemaining),
       message: locked
         ? `Terlalu banyak percobaan salah. Brankas terkunci ${LOCK_MINUTES} menit.`
-        : authMode === "passphrase"
-          ? "Kata rahasia tidak cocok. Periksa petunjuk di atas lalu coba lagi."
-          : authMode === "whatsapp_otp"
-            ? "Kode OTP tidak cocok. Periksa kembali pesan WhatsApp dari A Chapter."
-            : "PIN tidak cocok. Silakan periksa kembali angka di balik stiker gosok kartu kamu.",
+        : "Kata unik tidak cocok. Periksa petunjuk di atas lalu coba lagi.",
     },
     locked ? 429 : 400
   );
+}
+
+async function handleRequestSecretResetOtp(
+  req: Request,
+  admin: ReturnType<typeof createClient>,
+  body: Record<string, unknown>
+): Promise<Response> {
+  const productId = normalizeProductId(body.product_id);
+  if (!productId) return json(req, { ok: false, message: "ID produk tidak valid." }, 400);
+
+  const { product, error } = await loadProduct(admin, productId);
+  if (error) return json(req, { ok: false, message: "Gagal memuat brankas." }, 500);
+  if (!product) return json(req, { ok: false, message: "Brankas tidak ditemukan." }, 404);
+
+  if (getAuthMode(product) !== "passphrase") {
+    return json(req, { ok: false, message: "Brankas ini tidak menggunakan mode Kata Unik." }, 400);
+  }
+
+  const linkedOrder = await loadLinkedOrder(admin, product.order_id);
+  if (!linkedOrder) {
+    return json(
+      req,
+      { ok: false, no_email: true, message: "Email pemulihan belum tersedia untuk brankas ini. Hubungi Concierge." },
+      400
+    );
+  }
+
+  const customerEmail = normalizeEmail(linkedOrder.customer_email);
+  if (!isValidEmail(customerEmail)) {
+    return json(
+      req,
+      {
+        ok: false,
+        no_email: true,
+        message: "Email pengirim belum terdaftar untuk pesanan ini. Hubungi Concierge WhatsApp untuk mendaftarkannya.",
+      },
+      400
+    );
+  }
+
+  if (isOrderEmailOtpLocked(linkedOrder)) {
+    return json(
+      req,
+      {
+        ok: false,
+        locked: true,
+        message: `Terlalu banyak percobaan OTP salah. Coba lagi dalam ${LOCK_MINUTES} menit.`,
+      },
+      429
+    );
+  }
+
+  const cooldown = getOrderEmailOtpCooldownSeconds(linkedOrder);
+  if (cooldown > 0) {
+    return json(
+      req,
+      {
+        ok: false,
+        cooldown_seconds: cooldown,
+        message: `Tunggu ${cooldown} detik sebelum meminta kode OTP baru.`,
+      },
+      429
+    );
+  }
+
+  const orderId = String(linkedOrder.id);
+  if (!(await checkDbRateLimit(admin, "vault-email-otp-send", orderId, 5, 60 * 60))) {
+    return json(
+      req,
+      {
+        ok: false,
+        message: "Batas pengiriman OTP email tercapai (maks. 5× per jam). Coba lagi nanti atau hubungi Concierge.",
+      },
+      429
+    );
+  }
+
+  const otpCode = generateSixDigitOtp();
+  const otpHash = await hashSecretCode(orderId, otpCode);
+  const nowIso = new Date().toISOString();
+  const expiresAtIso = new Date(Date.now() + EMAIL_OTP_TTL_MS).toISOString();
+
+  const { error: saveOtpError } = await admin
+    .from("preorder_orders")
+    .update({
+      vault_email_otp_hash: otpHash,
+      vault_email_otp_expires_at: expiresAtIso,
+      vault_email_otp_sent_at: nowIso,
+      vault_email_otp_purpose: "reset_secret_word",
+    })
+    .eq("id", orderId);
+
+  if (saveOtpError) {
+    console.error("[VAULT_EMAIL_OTP_SAVE_ERROR]", saveOtpError.message);
+    return json(req, { ok: false, message: "Gagal menyiapkan kode OTP email." }, 500);
+  }
+
+  const orderNumber = String(linkedOrder.order_number || orderId.slice(0, 8).toUpperCase());
+  const sendRes = await sendCustomerEmail(
+    customerEmail,
+    `Kode OTP Reset Kata Unik Memory Vault (#${orderNumber})`,
+    otpEmailLayout({
+      code: otpCode,
+      purposeTitle: "Reset Kata Unik Memory Vault",
+      purposeDescription:
+        "Ada permintaan reset Kata Unik untuk Memory Vault Anda. Masukkan kode OTP 6 digit di bawah ini untuk membuat Kata Unik dan petunjuk baru.",
+      orderRef: orderNumber,
+      expiresMinutes: Math.round(EMAIL_OTP_TTL_MS / 60_000),
+    })
+  );
+
+  if (!sendRes.ok) {
+    await admin
+      .from("preorder_orders")
+      .update({
+        vault_email_otp_hash: null,
+        vault_email_otp_expires_at: null,
+        vault_email_otp_sent_at: null,
+        vault_email_otp_purpose: "",
+      })
+      .eq("id", orderId);
+    return json(req, { ok: false, message: sendRes.error || "Gagal mengirim email OTP." }, 502);
+  }
+
+  const masked = maskEmail(customerEmail);
+  return json(req, {
+    ok: true,
+    sent: true,
+    masked_email: masked,
+    cooldown_seconds: Math.floor(EMAIL_OTP_COOLDOWN_MS / 1000),
+    expires_in: Math.floor(EMAIL_OTP_TTL_MS / 1000),
+    message: `Kode OTP 6 digit telah dikirim ke email pengirim (${masked}).`,
+  });
+}
+
+async function handleConfirmSecretReset(
+  req: Request,
+  admin: ReturnType<typeof createClient>,
+  body: Record<string, unknown>
+): Promise<Response> {
+  const productId = normalizeProductId(body.product_id);
+  if (!productId) return json(req, { ok: false, message: "ID produk tidak valid." }, 400);
+
+  const otpCode = String(body.otp_code || "").replace(/\D/g, "");
+  if (!/^\d{6}$/.test(otpCode)) {
+    return json(req, { ok: false, message: "Kode OTP harus berupa 6 digit angka." }, 400);
+  }
+
+  const secretClue = String(body.secret_clue || "").trim().slice(0, 120);
+  const normalizedWord = normalizeSecretWord(body.secret_word);
+  const wordCount = normalizedWord ? normalizedWord.split(" ").filter(Boolean).length : 0;
+  if (secretClue.length < 3) {
+    return json(req, { ok: false, message: "Tuliskan pertanyaan petunjuk (clue) minimal 3 karakter." }, 422);
+  }
+  if (normalizedWord.length < 4 || normalizedWord.length > 60) {
+    return json(req, { ok: false, message: "Kata unik baru harus terdiri dari 4–60 karakter." }, 422);
+  }
+  if (wordCount > 3) {
+    return json(req, { ok: false, message: "Kata unik maksimal 3 kata." }, 422);
+  }
+
+  const { product, error } = await loadProduct(admin, productId);
+  if (error) return json(req, { ok: false, message: "Gagal memuat brankas." }, 500);
+  if (!product) return json(req, { ok: false, message: "Brankas tidak ditemukan." }, 404);
+
+  const linkedOrder = await loadLinkedOrder(admin, product.order_id);
+  if (!linkedOrder) {
+    return json(req, { ok: false, message: "Pesanan terkait brankas tidak ditemukan." }, 404);
+  }
+
+  if (isOrderEmailOtpLocked(linkedOrder)) {
+    return json(
+      req,
+      {
+        ok: false,
+        locked: true,
+        message: `Terlalu banyak percobaan OTP salah. Coba lagi dalam ${LOCK_MINUTES} menit.`,
+      },
+      429
+    );
+  }
+
+  const orderId = String(linkedOrder.id);
+  const expectedHash = String(linkedOrder.vault_email_otp_hash || "").trim();
+  const storedPurpose = String(linkedOrder.vault_email_otp_purpose || "").trim();
+  const expiresAtRaw = String(linkedOrder.vault_email_otp_expires_at || "").trim();
+  const expiresAt = expiresAtRaw ? new Date(expiresAtRaw).getTime() : 0;
+
+  if (
+    !expectedHash ||
+    storedPurpose !== "reset_secret_word" ||
+    !Number.isFinite(expiresAt) ||
+    expiresAt < Date.now()
+  ) {
+    return json(
+      req,
+      { ok: false, message: "Kode OTP belum diminta atau sudah kedaluwarsa. Klik 'Kirim Kode OTP' terlebih dahulu." },
+      400
+    );
+  }
+
+  const submittedHash = await hashSecretCode(orderId, otpCode);
+  if (expectedHash.length !== 64 || !safeEqual(expectedHash, submittedHash)) {
+    const { data: failResult } = await admin.rpc("vault_email_otp_record_failure", {
+      p_order_id: orderId,
+      p_max_attempts: MAX_ATTEMPTS,
+      p_lock_minutes: LOCK_MINUTES,
+    });
+    const locked = Boolean((failResult as Record<string, unknown> | null)?.locked);
+    const remaining = Number((failResult as Record<string, unknown> | null)?.attempts_remaining ?? 0);
+    return json(
+      req,
+      {
+        ok: false,
+        locked,
+        attemptsRemaining: Math.max(0, remaining),
+        message: locked
+          ? `Terlalu banyak percobaan OTP salah. Coba lagi dalam ${LOCK_MINUTES} menit.`
+          : `Kode OTP tidak cocok. Sisa ${Math.max(0, remaining)} percobaan.`,
+      },
+      locked ? 429 : 400
+    );
+  }
+
+  const { data: consumed, error: consumeError } = await admin.rpc("vault_email_otp_consume", {
+    p_order_id: orderId,
+    p_expected_hash: expectedHash,
+    p_expected_purpose: "reset_secret_word",
+  });
+  if (consumeError) {
+    console.error("[VAULT_EMAIL_OTP_CONSUME_ERROR]", consumeError.message);
+    return json(req, { ok: false, message: "Gagal memverifikasi kode OTP." }, 500);
+  }
+  if (!consumed) {
+    return json(req, { ok: false, message: "Kode OTP sudah digunakan atau kedaluwarsa. Minta kode baru." }, 400);
+  }
+
+  const { data: resetData, error: resetError } = await admin.rpc("vault_reset_secret_word_by_order", {
+    p_order_id: orderId,
+    p_secret_clue: secretClue,
+    p_secret_word: normalizedWord,
+  });
+  if (resetError || (resetData as Record<string, unknown> | null)?.ok !== true) {
+    console.error("[VAULT_RESET_SECRET_ERROR]", resetError?.message || JSON.stringify(resetData));
+    return json(req, { ok: false, message: "Gagal memperbarui Kata Unik brankas." }, 500);
+  }
+
+  return json(req, {
+    ok: true,
+    secret_clue: secretClue,
+    message: "Kata Unik berhasil diperbarui! Silakan masukkan Kata Unik baru Anda untuk membuka brankas.",
+  });
 }
 
 Deno.serve(async (req: Request) => {
@@ -805,7 +829,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const body = payload as Record<string, unknown>;
-  const action = String(body.action || (body.pin || body.otp_code || body.token ? "open" : "preview")).toLowerCase();
+  const action = String(body.action || (body.passphrase || body.secret_word || body.token ? "open" : "preview")).toLowerCase();
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -817,7 +841,8 @@ Deno.serve(async (req: Request) => {
 
   try {
     if (action === "preview") return await handlePreview(req, admin, body);
-    if (action === "request_otp") return await handleRequestOtp(req, admin, body);
+    if (action === "request_secret_reset_otp") return await handleRequestSecretResetOtp(req, admin, body);
+    if (action === "confirm_secret_reset") return await handleConfirmSecretReset(req, admin, body);
     if (action === "open" || action === "verify") return await handleOpen(req, admin, body);
     return json(req, { ok: false, message: "Aksi tidak dikenal." }, 400);
   } catch (error) {

@@ -1,13 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRoute } from "wouter";
 import {
+  confirmVaultSecretReset,
   fetchVaultPreview,
   fetchWhatsAppNumber,
   openVault,
-  requestVaultOtp,
+  requestVaultSecretResetOtp,
   getVaultAudioUrl,
   type Product,
-  type VaultAuthMode,
 } from "@/lib/api";
 import { resolveVaultMedia } from "@/lib/media";
 import { normalizeWhatsApp } from "@/lib/site";
@@ -45,29 +45,35 @@ export default function VaultExperience({
   const [error, setError] = useState(false);
   const [waNumber, setWaNumber] = useState(WA_FALLBACK);
 
-  // OTP / PIN Unlock state
+  // Kata Unik Unlock & Email OTP Recovery state
   const [vaultUnlocked, setVaultUnlocked] = useState(Boolean(previewData));
-  const [authMode, setAuthMode] = useState<VaultAuthMode>("pin");
   const [secretClue, setSecretClue] = useState("");
   const [secretWordInput, setSecretWordInput] = useState("");
-  const [maskedWhatsapp, setMaskedWhatsapp] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpSending, setOtpSending] = useState(false);
-  const [otpCooldown, setOtpCooldown] = useState(0);
-  const [otpInfo, setOtpInfo] = useState("");
-  const [pinDigits, setPinDigits] = useState<string[]>(() => Array(6).fill(""));
-  const [pinBusy, setPinBusy] = useState(false);
-  const [pinMessage, setPinMessage] = useState("");
-  const [pinLocked, setPinLocked] = useState(false);
-  const pinInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const [busy, setBusy] = useState(false);
+  const [gateMessage, setGateMessage] = useState("");
+  const [gateLocked, setGateLocked] = useState(false);
+
+  const [hasRecoveryEmail, setHasRecoveryEmail] = useState(false);
+  const [maskedRecoveryEmail, setMaskedRecoveryEmail] = useState("");
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryOtpSent, setRecoveryOtpSent] = useState(false);
+  const [recoverySending, setRecoverySending] = useState(false);
+  const [recoveryCooldown, setRecoveryCooldown] = useState(0);
+  const [recoveryOtpCode, setRecoveryOtpCode] = useState("");
+  const [recoveryNewClue, setRecoveryNewClue] = useState("");
+  const [recoveryNewWord, setRecoveryNewWord] = useState("");
+  const [recoveryNewWordConfirm, setRecoveryNewWordConfirm] = useState("");
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState("");
+  const [recoverySuccessNotice, setRecoverySuccessNotice] = useState("");
 
   useEffect(() => {
-    if (otpCooldown <= 0) return;
+    if (recoveryCooldown <= 0) return;
     const timer = window.setInterval(() => {
-      setOtpCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+      setRecoveryCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [otpCooldown]);
+  }, [recoveryCooldown]);
 
   const celebration = resolveVaultCelebration(product);
   const isCelebration = celebration.isCelebration;
@@ -98,6 +104,7 @@ export default function VaultExperience({
         vault_letter_style: previewData.vault_letter_style || {},
         vault_moment: previewData.vault_moment || null,
         vault_moment_label: previewData.vault_moment_label || "",
+        vault_opening_note: previewData.vault_opening_note || "",
         vault_skin: previewData.vault_skin || "",
         vault_hook_id: previewData.vault_hook_id || "",
         vault_audio_message: previewData.vault_audio_message || "",
@@ -126,12 +133,11 @@ export default function VaultExperience({
       setLoading(true);
       setError(false);
       setVaultUnlocked(false);
-      setPinDigits(["", "", "", "", "", ""]);
       setSecretClue("");
       setSecretWordInput("");
-      setPinMessage("");
-      setOtpSent(false);
-      setOtpCooldown(0);
+      setGateMessage("");
+      setRecoveryOpen(false);
+
       const preview = await fetchVaultPreview(vaultId);
       if (!active) return;
       if (!preview) {
@@ -141,14 +147,13 @@ export default function VaultExperience({
 
       let current = preview.product;
       setProduct(current);
-      setAuthMode(preview.authMode);
       setSecretClue(preview.secretClue || "");
-      setMaskedWhatsapp(preview.maskedWhatsapp || "");
-      setPinLocked(preview.locked);
-      if (preview.cooldownSeconds && preview.cooldownSeconds > 0) {
-        setOtpCooldown(preview.cooldownSeconds);
-        setOtpSent(true);
+      setHasRecoveryEmail(Boolean(preview.hasRecoveryEmail));
+      setMaskedRecoveryEmail(preview.maskedRecoveryEmail || "");
+      if (preview.recoveryCooldownSeconds && preview.recoveryCooldownSeconds > 0) {
+        setRecoveryCooldown(preview.recoveryCooldownSeconds);
       }
+      setGateLocked(preview.locked);
 
       applyProductMeta({
         id: current.id,
@@ -210,98 +215,109 @@ export default function VaultExperience({
     };
   }, [vaultId, previewData]);
 
-  const handlePinDigitChange = (index: number, val: string) => {
-    const digitsOnly = val.replace(/\D/g, "");
-    const digit = digitsOnly.slice(-1);
-    const updated = [...pinDigits];
-    updated[index] = digit;
-    setPinDigits(updated);
-    setPinMessage("");
-
-    if (digit && index < 5) {
-      pinInputRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handlePinPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    if (!pasted) return;
-    const updated = [...pinDigits];
-    for (let i = 0; i < pasted.length; i++) {
-      updated[i] = pasted[i];
-    }
-    setPinDigits(updated);
-    pinInputRefs.current[Math.min(pasted.length, 5)]?.focus();
-  };
-
-  const handleRequestOtp = async () => {
-    if (!product || otpSending || otpCooldown > 0) return;
-    setOtpSending(true);
-    setPinMessage("");
-    setOtpInfo("");
+  const handleRequestSecretResetOtp = async () => {
+    if (!product || recoverySending || recoveryCooldown > 0) return;
+    setRecoverySending(true);
+    setRecoveryMessage("");
     try {
-      const res = await requestVaultOtp(product.id);
+      const res = await requestVaultSecretResetOtp(product.id);
       if (!res.ok) {
-        setPinMessage(res.message || "Gagal mengirim kode OTP ke WhatsApp.");
-        setPinLocked(Boolean(res.locked));
+        setRecoveryMessage(res.message || "Gagal mengirim kode OTP ke email.");
         if (res.cooldownSeconds && res.cooldownSeconds > 0) {
-          setOtpCooldown(res.cooldownSeconds);
+          setRecoveryCooldown(res.cooldownSeconds);
         }
         return;
       }
-      setOtpSent(true);
-      if (res.maskedWhatsapp) setMaskedWhatsapp(res.maskedWhatsapp);
-      setOtpCooldown(res.cooldownSeconds || 60);
-      setOtpInfo(
-        res.message ||
-          `Kode OTP 6 digit telah dikirim ke WhatsApp ${res.maskedWhatsapp || maskedWhatsapp}. Berlaku 5 menit.`
+      setRecoveryOtpSent(true);
+      if (res.maskedEmail) setMaskedRecoveryEmail(res.maskedEmail);
+      setRecoveryCooldown(res.cooldownSeconds || 60);
+      setRecoveryMessage(
+        res.message || `Kode OTP 6 digit telah dikirim ke email pengirim (${res.maskedEmail || maskedRecoveryEmail}).`
       );
-      window.setTimeout(() => pinInputRefs.current[0]?.focus(), 80);
     } catch (err) {
-      setPinMessage(err instanceof Error ? err.message : "Gagal mengirim kode OTP.");
+      setRecoveryMessage(err instanceof Error ? err.message : "Gagal mengirim kode OTP ke email.");
     } finally {
-      setOtpSending(false);
+      setRecoverySending(false);
     }
   };
 
-  const handleVerifyPin = async (e: React.FormEvent) => {
+  const handleConfirmSecretReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!product) return;
+    if (!product || recoveryBusy) return;
+    const cleanOtp = recoveryOtpCode.replace(/\D/g, "");
+    const cleanClue = recoveryNewClue.trim();
+    const normWord = recoveryNewWord.trim().toLowerCase().replace(/\s+/g, " ");
+    const normConfirm = recoveryNewWordConfirm.trim().toLowerCase().replace(/\s+/g, " ");
+    const wordCount = normWord ? normWord.split(" ").filter(Boolean).length : 0;
 
-    const isPassphrase = authMode === "passphrase";
-    const normalizedPassphrase = secretWordInput.trim().toLowerCase().replace(/\s+/g, " ");
-    const passphraseWords = normalizedPassphrase ? normalizedPassphrase.split(" ").filter(Boolean).length : 0;
-    const pin = pinDigits.join("");
-
-    if (isPassphrase) {
-      if (!normalizedPassphrase || passphraseWords > 3) {
-        setPinMessage("Masukkan kata rahasia (maksimal 3 kata).");
-        return;
-      }
-    } else if (authMode === "whatsapp_otp" ? !/^\d{6}$/.test(pin) : !/^\d{4,6}$/.test(pin)) {
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setRecoveryMessage("Masukkan 6 digit kode OTP dari email pengirim.");
+      return;
+    }
+    if (cleanClue.length < 3) {
+      setRecoveryMessage("Tuliskan pertanyaan petunjuk (clue) minimal 3 karakter.");
+      return;
+    }
+    if (normWord.length < 4 || normWord.length > 60 || wordCount > 3) {
+      setRecoveryMessage("Kata unik baru harus 4–60 karakter dan maksimal 3 kata.");
+      return;
+    }
+    if (normWord !== normConfirm) {
+      setRecoveryMessage("Konfirmasi kata unik baru belum sama.");
       return;
     }
 
-    setPinBusy(true);
-    setPinMessage("");
-    setPinLocked(false);
+    setRecoveryBusy(true);
+    setRecoveryMessage("");
+    try {
+      const res = await confirmVaultSecretReset(product.id, {
+        otp_code: cleanOtp,
+        secret_clue: cleanClue,
+        secret_word: normWord,
+      });
+      if (!res.ok) {
+        setRecoveryMessage(res.message || "Gagal memperbarui Kata Unik.");
+        return;
+      }
+      setSecretClue(res.secretClue || cleanClue);
+      setSecretWordInput("");
+      setGateLocked(false);
+      setGateMessage("");
+      setRecoveryOpen(false);
+      setRecoveryOtpCode("");
+      setRecoveryNewWord("");
+      setRecoveryNewWordConfirm("");
+      setRecoverySuccessNotice("Kata unik berhasil diperbarui! Masukkan Kata Unik baru untuk membuka brankas.");
+    } catch (err) {
+      setRecoveryMessage(err instanceof Error ? err.message : "Terjadi kesalahan saat mereset Kata Unik.");
+    } finally {
+      setRecoveryBusy(false);
+    }
+  };
+
+  const handleVerifyPassphrase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!product) return;
+
+    const normalizedPassphrase = secretWordInput.trim().toLowerCase().replace(/\s+/g, " ");
+    const passphraseWords = normalizedPassphrase ? normalizedPassphrase.split(" ").filter(Boolean).length : 0;
+
+    if (!normalizedPassphrase || passphraseWords > 3) {
+      setGateMessage("Masukkan kata unik (maksimal 3 kata).");
+      return;
+    }
+
+    setBusy(true);
+    setGateMessage("");
+    setGateLocked(false);
 
     try {
-      const res = await openVault(
-        product.id,
-        isPassphrase ? { passphrase: normalizedPassphrase } : { pin }
-      );
+      const res = await openVault(product.id, { passphrase: normalizedPassphrase });
       if (!res.ok || !res.verified) {
-        setPinMessage(
-          res.message ||
-            (isPassphrase
-              ? "Kata rahasia tidak cocok. Periksa petunjuk di atas lalu coba lagi."
-              : authMode === "whatsapp_otp"
-                ? "Kode OTP tidak sesuai. Periksa kembali pesan WhatsApp Anda."
-                : "PIN rahasia tidak sesuai. Periksa kartu ucapan.")
+        setGateMessage(
+          res.message || "Kata unik tidak cocok. Periksa petunjuk di atas lalu coba lagi."
         );
-        setPinLocked(Boolean(res.locked));
+        setGateLocked(Boolean(res.locked));
         return;
       }
       if (res.product) setProduct(res.product);
@@ -314,17 +330,11 @@ export default function VaultExperience({
       }
       setVaultUnlocked(true);
     } catch (err) {
-      setPinMessage(
-        err instanceof Error
-          ? err.message
-          : isPassphrase
-            ? "Terjadi kesalahan saat memeriksa kata rahasia."
-            : authMode === "whatsapp_otp"
-              ? "Terjadi kesalahan saat memverifikasi OTP."
-              : "Terjadi kesalahan saat memeriksa PIN."
+      setGateMessage(
+        err instanceof Error ? err.message : "Terjadi kesalahan saat memeriksa kata unik."
       );
     } finally {
-      setPinBusy(false);
+      setBusy(false);
     }
   };
 
@@ -418,43 +428,33 @@ export default function VaultExperience({
       ? product.pesan_personal?.trim() || "Lagu yang dipilih khusus untuk mewakili setiap rasa yang tak sempat terucap."
       : "Dengarkan dengan saksama suara yang dirangkai untuk menemani babak terindah hidupmu.";
 
-  const isWhatsappOtp = authMode === "whatsapp_otp";
-  const isPassphrase = authMode === "passphrase";
   const secretWordCount = secretWordInput.trim()
     ? secretWordInput.trim().split(/\s+/).filter(Boolean).length
     : 0;
 
-  const pinCard = (
+  const gateCard = (
     <div
       className={`vault-pin-card${isCelebration ? " celebration-pin-card" : ""}`}
       role="dialog"
-      aria-label={
-        isPassphrase
-          ? "Verifikasi Kata Rahasia Brankas"
-          : isWhatsappOtp
-            ? "Verifikasi OTP WhatsApp Brankas"
-            : "Verifikasi PIN Brankas"
-      }
+      aria-label="Verifikasi Kata Unik Brankas"
     >
       <div className="vault-pin-icon" aria-hidden="true">🔒</div>
-      <h2 className="vault-pin-heading">
-        {isPassphrase
-          ? "Masukkan Kata Rahasia"
-          : isWhatsappOtp
-            ? "Verifikasi WhatsApp Penerima"
-            : "Brankas Memori Terkunci"}
-      </h2>
+      <h2 className="vault-pin-heading">Masukkan Kata Unik</h2>
       <p className="vault-pin-desc">
-        {isPassphrase
-          ? `Brankas kenangan dari ${sender} dijaga dengan kata rahasia pribadi.`
-          : isWhatsappOtp
-            ? `Untuk menjaga privasi kenangan dari ${sender}, kirim kode OTP 6 digit ke WhatsApp penerima (${maskedWhatsapp || "terdaftar"}).`
-            : isCelebration
-              ? `Masukkan 6 digit PIN dari kartu ucapan fisik untuk membuka ${moment?.name.toLowerCase() || "momen"} yang disiapkan ${sender}.`
-              : "Karya botani ini membawa pesan pribadi rahasia. Masukkan 6 digit PIN dari kartu ucapan fisik untuk membuka memori Anda."}
+        Brankas kenangan dari {sender} dijaga dengan kata unik pribadi.
       </p>
 
-      {isPassphrase && secretClue && (
+      {recoverySuccessNotice && (
+        <p
+          role="status"
+          className="vault-pin-message"
+          style={{ width: "100%", marginBottom: "0.85rem", color: "#1f6a3c", background: "rgba(31, 106, 60, 0.1)" }}
+        >
+          {recoverySuccessNotice}
+        </p>
+      )}
+
+      {secretClue && (
         <div
           style={{
             width: "100%",
@@ -485,141 +485,192 @@ export default function VaultExperience({
         </div>
       )}
 
-      {isWhatsappOtp && (
-        <div style={{ width: "100%", marginBottom: "1rem" }}>
-          <button
-            type="button"
-            disabled={otpSending || otpCooldown > 0 || pinLocked}
-            onClick={handleRequestOtp}
-            className={`hero-cta ${otpSent ? "hero-cta-secondary" : "hero-cta-primary"} vault-pin-submit`}
-            style={{ width: "100%" }}
+      <form onSubmit={handleVerifyPassphrase} className="vault-pin-form">
+        <div style={{ width: "100%", marginBottom: "0.85rem" }}>
+          <input
+            type="text"
+            autoComplete="off"
+            maxLength={60}
+            value={secretWordInput}
+            onChange={(e) => {
+              setSecretWordInput(e.target.value);
+              setGateMessage("");
+            }}
+            placeholder="Ketik kata unik (maks. 3 kata)..."
+            aria-label="Kata unik pembuka brankas"
+            className="form-input"
+            style={{
+              width: "100%",
+              textAlign: "center",
+              fontSize: "1rem",
+              padding: "0.8rem 1rem",
+              borderRadius: "12px",
+            }}
+          />
+          <span
+            style={{
+              display: "block",
+              marginTop: "0.35rem",
+              fontSize: "0.74rem",
+              textAlign: "center",
+              color: secretWordCount > 3 ? "#b91c1c" : "rgba(117, 108, 100, 0.9)",
+            }}
           >
-            {otpSending
-              ? "Mengirim OTP ke WhatsApp..."
-              : otpCooldown > 0
-                ? `Kirim ulang OTP (${otpCooldown}d)`
-                : otpSent
-                  ? "Kirim Ulang Kode OTP"
-                  : "KIRIM KODE OTP KE WHATSAPP"}
-          </button>
-          {otpInfo && (
-            <p
-              role="status"
-              className="vault-pin-message"
-              style={{ marginTop: "0.55rem", color: "#2d6a4f", background: "rgba(45, 106, 79, 0.08)" }}
-            >
-              {otpInfo}
-            </p>
-          )}
+            {secretWordCount > 3
+              ? `Maksimal 3 kata (${secretWordCount}/3)`
+              : "Huruf besar/kecil tidak berpengaruh"}
+          </span>
         </div>
-      )}
 
-      <form onSubmit={handleVerifyPin} className="vault-pin-form">
-        {isPassphrase ? (
-          <div style={{ width: "100%", marginBottom: "0.85rem" }}>
-            <input
-              type="text"
-              autoComplete="off"
-              maxLength={60}
-              value={secretWordInput}
-              onChange={(e) => {
-                setSecretWordInput(e.target.value);
-                setPinMessage("");
-              }}
-              placeholder="Ketik kata rahasia (maks. 3 kata)..."
-              aria-label="Kata rahasia pembuka brankas"
-              className="form-input"
-              style={{
-                width: "100%",
-                textAlign: "center",
-                fontSize: "1rem",
-                padding: "0.8rem 1rem",
-                borderRadius: "12px",
-              }}
-            />
-            <span
-              style={{
-                display: "block",
-                marginTop: "0.35rem",
-                fontSize: "0.74rem",
-                textAlign: "center",
-                color: secretWordCount > 3 ? "#b91c1c" : "rgba(117, 108, 100, 0.9)",
-              }}
-            >
-              {secretWordCount > 3
-                ? `Maksimal 3 kata (${secretWordCount}/3)`
-                : "Huruf besar/kecil tidak berpengaruh"}
-            </span>
-          </div>
-        ) : (
-          <div className="vault-pin-inputs">
-            {Array.from({ length: 6 }, (_, i) => (
-              <input
-                key={i}
-                ref={el => { pinInputRefs.current[i] = el; }}
-                type="tel"
-                inputMode="numeric"
-                autoComplete={i === 0 ? "one-time-code" : "off"}
-                maxLength={1}
-                className="vault-pin-digit"
-                value={pinDigits[i]}
-                onChange={e => handlePinDigitChange(i, e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === "Backspace" && !pinDigits[i] && i > 0) {
-                    pinInputRefs.current[i - 1]?.focus();
-                  }
-                }}
-                onPaste={handlePinPaste}
-                aria-label={isWhatsappOtp ? `Digit OTP ke-${i + 1}` : `Digit PIN ke-${i + 1}`}
-              />
-            ))}
-          </div>
-        )}
-
-        {pinMessage && (
-          <p role="alert" className={`vault-pin-message${pinLocked ? " locked" : ""}`}>
-            {pinMessage}
+        {gateMessage && (
+          <p role="alert" className={`vault-pin-message${gateLocked ? " locked" : ""}`}>
+            {gateMessage}
           </p>
         )}
 
         <button
           type="submit"
-          disabled={
-            pinBusy ||
-            pinLocked ||
-            (isPassphrase
-              ? !secretWordInput.trim() || secretWordCount > 3
-              : pinDigits.filter(Boolean).length < (isWhatsappOtp || isCelebration ? 6 : 4))
-          }
+          disabled={busy || gateLocked || !secretWordInput.trim() || secretWordCount > 3}
           className="hero-cta hero-cta-primary vault-pin-submit"
         >
-          {pinBusy
-            ? "Memverifikasi..."
-            : isPassphrase
-              ? "BUKA BRANKAS MEMORI →"
-              : isWhatsappOtp
-                ? "VERIFIKASI & BUKA BRANKAS →"
-                : "BUKA BRANKAS MEMORI →"}
+          {busy ? "Memverifikasi..." : "BUKA BRANKAS MEMORI →"}
         </button>
 
-        <a
-          href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
-            isPassphrase
-              ? `Halo A Chapter, saya butuh bantuan membuka Memory Vault produk ID ${product.id}.`
-              : isWhatsappOtp
-                ? `Halo A Chapter, saya butuh bantuan OTP WhatsApp untuk membuka Memory Vault produk ID ${product.id}.`
-                : `Halo A Chapter, kartu kado saya untuk produk ID ${product.id} tidak terbaca. Mohon bantuan PIN.`
-          )}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="vault-pin-help-link"
-        >
-          {isPassphrase
-            ? "Lupa kata rahasia? Tanyakan ke pengirim atau hubungi Concierge"
-            : isWhatsappOtp
-              ? "Nomor WhatsApp berubah atau kode tidak masuk? Bantuan Concierge"
-              : "PIN tidak terbaca atau hilang? Bantuan WhatsApp"}
-        </a>
+        <div style={{ width: "100%", marginTop: "0.65rem", textAlign: "center" }}>
+          <button
+            type="button"
+            className="vault-pin-help-link"
+            style={{ background: "none", border: "none", cursor: "pointer", padding: "0.25rem 0" }}
+            onClick={() => {
+              setRecoveryOpen((prev) => !prev);
+              setRecoveryMessage("");
+              setRecoveryNewClue((prev) => prev || secretClue);
+            }}
+          >
+            {recoveryOpen ? "Tutup form lupa kata unik" : "Lupa kata unik? Reset via OTP Email pengirim"}
+          </button>
+
+          {recoveryOpen && (
+            <div
+              style={{
+                marginTop: "0.85rem",
+                padding: "1rem",
+                borderRadius: "14px",
+                background: "rgba(255, 252, 247, 0.94)",
+                border: "1px solid rgba(197, 168, 128, 0.45)",
+                textAlign: "left",
+                color: "#2d161a",
+              }}
+            >
+              <p style={{ margin: "0 0 0.65rem", fontSize: "0.82rem", lineHeight: 1.5, color: "#5e4a4e" }}>
+                {hasRecoveryEmail ? (
+                  <>
+                    Demi privasi, kode OTP 6 digit hanya dikirim ke email pemesan/pengirim{" "}
+                    <strong>{maskedRecoveryEmail}</strong>.
+                  </>
+                ) : (
+                  <>
+                    Email pemulihan belum terdaftar untuk pesanan ini. Hubungi Concierge WhatsApp A Chapter untuk mendaftarkan email pengirim.
+                  </>
+                )}
+              </p>
+
+              {hasRecoveryEmail ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={recoverySending || recoveryCooldown > 0}
+                    onClick={() => void handleRequestSecretResetOtp()}
+                    className="hero-cta hero-cta-secondary vault-pin-submit"
+                    style={{ width: "100%", marginBottom: "0.75rem" }}
+                  >
+                    {recoverySending
+                      ? "Mengirim OTP ke Email..."
+                      : recoveryCooldown > 0
+                        ? `Kirim ulang OTP (${recoveryCooldown}d)`
+                        : recoveryOtpSent
+                          ? "Kirim Ulang Kode OTP ke Email"
+                          : "KIRIM KODE OTP KE EMAIL PENGIRIM"}
+                  </button>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={recoveryOtpCode}
+                      onChange={(e) => setRecoveryOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="Masukkan 6 digit kode OTP dari email"
+                      className="form-input"
+                      style={{ width: "100%", textAlign: "center", letterSpacing: "0.22em", fontWeight: 700 }}
+                    />
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={recoveryNewClue}
+                      onChange={(e) => setRecoveryNewClue(e.target.value)}
+                      placeholder="Pertanyaan petunjuk (clue) baru"
+                      className="form-input"
+                      style={{ width: "100%" }}
+                    />
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      maxLength={60}
+                      value={recoveryNewWord}
+                      onChange={(e) => setRecoveryNewWord(e.target.value)}
+                      placeholder="Kata unik baru (min. 4 huruf, maks. 3 kata)"
+                      className="form-input"
+                      style={{ width: "100%" }}
+                    />
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      maxLength={60}
+                      value={recoveryNewWordConfirm}
+                      onChange={(e) => setRecoveryNewWordConfirm(e.target.value)}
+                      placeholder="Ulangi kata unik baru"
+                      className="form-input"
+                      style={{ width: "100%" }}
+                    />
+                  </div>
+
+                  {recoveryMessage && (
+                    <p
+                      role="status"
+                      className="vault-pin-message"
+                      style={{ marginTop: "0.6rem" }}
+                    >
+                      {recoveryMessage}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={recoveryBusy || recoveryOtpCode.length !== 6}
+                    onClick={(e) => void handleConfirmSecretReset(e)}
+                    className="hero-cta hero-cta-primary vault-pin-submit"
+                    style={{ width: "100%", marginTop: "0.75rem" }}
+                  >
+                    {recoveryBusy ? "Memverifikasi OTP..." : "VERIFIKASI OTP & SIMPAN KATA UNIK BARU"}
+                  </button>
+                </>
+              ) : (
+                <a
+                  href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
+                    `Halo A Chapter, saya butuh bantuan mendaftarkan email pemulihan untuk Memory Vault produk ID ${product.id}.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hero-cta hero-cta-primary vault-pin-submit"
+                  style={{ width: "100%", display: "inline-flex", justifyContent: "center" }}
+                >
+                  Hubungi Concierge WhatsApp →
+                </a>
+              )}
+            </div>
+          )}
+        </div>
       </form>
     </div>
   );
@@ -639,11 +690,9 @@ export default function VaultExperience({
             <p className="celebration-for">UNTUK {recipient}</p>
             <p className="celebration-from">Disiapkan oleh {sender}</p>
           </header>
-          {pinCard}
+          {gateCard}
           <p className="celebration-footnote">
-            {isWhatsappOtp
-              ? "A Chapter Botanical Atelier · Dilindungi verifikasi OTP WhatsApp resmi"
-              : "A Chapter Botanical Atelier · PIN fisik ada di dalam boks kado"}
+            A Chapter Botanical Atelier · Dilindungi Kata Unik &amp; pemulihan OTP Email
           </p>
         </div>
       </div>
@@ -664,9 +713,11 @@ export default function VaultExperience({
         eyebrow={storyEyebrow}
         title={storyTitle}
         subtitle={
-          isCelebration && moment?.note
-            ? `${moment.note} Disimpan oleh ${sender}.`
-            : `Disimpan selamanya oleh ${sender} bersama karya botani abadi ini.`
+          product.vault_opening_note?.trim()
+            ? `${product.vault_opening_note.trim()} — Disimpan oleh ${sender}.`
+            : isCelebration && moment && moment.id !== "custom" && moment.note
+              ? `${moment.note} Disimpan oleh ${sender}.`
+              : `Disimpan khusus oleh ${sender}.`
         }
         skin={storySkin}
         hookId={isCelebration ? celebration.hook.id : null}

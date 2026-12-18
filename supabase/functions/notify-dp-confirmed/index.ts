@@ -1,5 +1,13 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { emailLayout, escapeHtml, sendAdminEmail } from "../_shared/email.ts";
+import {
+  customerDpConfirmedEmail,
+  emailLayout,
+  escapeHtml,
+  isValidEmail,
+  normalizeEmail,
+  sendAdminEmail,
+  sendCustomerEmail,
+} from "../_shared/email.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -61,7 +69,7 @@ Deno.serve(async (req: Request) => {
     });
     const { data: order, error } = await admin
       .from("preorder_orders")
-      .select("id, group_id, group_number, group_item_index, group_item_count, status, order_number, customer_name, whatsapp, product_name, nuansa, inisial, vault_setup_token")
+      .select("id, group_id, group_number, group_item_index, group_item_count, status, order_number, customer_name, customer_email, whatsapp, product_name, nuansa, inisial, vault_setup_token")
       .eq("id", orderId)
       .maybeSingle();
     if (error) {
@@ -156,18 +164,36 @@ Deno.serve(async (req: Request) => {
       )
       .join("<br />");
 
-    // Notifikasi email ke atelier (pelanggan tetap dihubungi manual
-    // lewat WhatsApp agar tidak melanggar kebijakan akun WA).
-    await sendAdminEmail(
-      `DP manual terverifikasi #${orderNum} — ${vaultItems.length > 1 ? `${vaultItems.length} karya` : String(order.product_name || "").trim()}`,
-      emailLayout("Pembayaran DP manual terverifikasi", [
-        ["Nomor", escapeHtml(orderNum)],
-        ["Pelanggan", escapeHtml(customerName)],
-        ["WhatsApp", digits ? `<a href="https://wa.me/${escapeHtml(digits)}">${escapeHtml(digits)}</a>` : "-"],
-        ["Jumlah Karya", escapeHtml(`${vaultItems.length} karya (${vaultItems.length} QR terpisah)`)],
-        ["Konsol vault", emailVaultLinks],
-      ], "Status berubah ke dp_verified. Kirim tautan vault ke pelanggan secara manual.")
-    );
+    // Kirim notifikasi email ke atelier + email tautan Memory Vault ke pelanggan bila terdaftar.
+    const customerEmail = normalizeEmail((order as Record<string, unknown>).customer_email);
+    await Promise.all([
+      sendAdminEmail(
+        `DP manual terverifikasi #${orderNum} — ${vaultItems.length > 1 ? `${vaultItems.length} karya` : String(order.product_name || "").trim()}`,
+        emailLayout("Pembayaran DP manual terverifikasi", [
+          ["Nomor", escapeHtml(orderNum)],
+          ["Pelanggan", escapeHtml(customerName)],
+          ["Email", escapeHtml(customerEmail || "-")],
+          ["WhatsApp", digits ? `<a href="https://wa.me/${escapeHtml(digits)}">${escapeHtml(digits)}</a>` : "-"],
+          ["Jumlah Karya", escapeHtml(`${vaultItems.length} karya (${vaultItems.length} QR terpisah)`)],
+          ["Konsol vault", emailVaultLinks],
+        ], "Status berubah ke dp_verified. Tautan Vault juga dikirim otomatis ke email pelanggan bila terdaftar.")
+      ),
+      isValidEmail(customerEmail)
+        ? sendCustomerEmail(
+            customerEmail,
+            `DP Terverifikasi — Link Memory Vault Anda (#${orderNum})`,
+            customerDpConfirmedEmail({
+              customerName,
+              orderNumber: orderNum,
+              vaultItems: vaultItems.map((item) => ({
+                index: item.index,
+                label: item.label,
+                vaultUrl: item.vaultUrl,
+              })),
+            })
+          )
+        : Promise.resolve({ ok: false }),
+    ]);
 
     console.log(
       "[DP_CONFIRMED] Order " +

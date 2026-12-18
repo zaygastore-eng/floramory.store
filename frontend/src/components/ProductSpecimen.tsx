@@ -43,7 +43,7 @@ export default function ProductSpecimen({
           </div>
           <div className="specimen-microchip-stamp">
             <span className="stamp-dot" aria-hidden="true">✦</span>
-            PERMANENT CLOUD MICRO-CHIP EMBEDDED IN BASE
+            SMART-QR MEMORY VAULT INCLUDED
           </div>
         </div>
       </section>

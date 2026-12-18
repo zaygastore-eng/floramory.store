@@ -5,7 +5,6 @@ import {
   Cake,
   Camera,
   Check,
-  Copy,
   Flower,
   Flower2,
   Gift,
@@ -15,7 +14,6 @@ import {
   Mail,
   Palette,
   PartyPopper,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Sticker,
@@ -27,7 +25,17 @@ import BrandLogo from "@/components/BrandLogo";
 import PhotoboothCameraModal from "@/components/PhotoboothCameraModal";
 import PhotoboothStrip from "@/components/PhotoboothStrip";
 import VaultExperience from "@/pages/VaultExperience";
-import { fetchVaultSetup, fetchWhatsAppNumber, saveVaultSetup, uploadVaultMedia, type PreOrder, type VaultGroupItem } from "@/lib/api";
+import {
+  fetchVaultSetup,
+  fetchWhatsAppNumber,
+  requestVaultSetupEmailOtp,
+  saveVaultSetup,
+  uploadVaultMedia,
+  verifyVaultSetupEmailOtpResetSecret,
+  verifyVaultSetupEmailOtpUnlock,
+  type PreOrder,
+  type VaultGroupItem,
+} from "@/lib/api";
 import { classifyMedia, parseSpotifyEmbedUrl, parseYouTubeEmbedUrl, parseGoogleDriveEmbedUrl } from "@/lib/media";
 import { compressVaultPhoto, formatBytes, type CompressedImageResult } from "@/lib/imageCompression";
 import { applyNoIndexMeta } from "@/lib/seo";
@@ -99,12 +107,6 @@ const HOOK_ICONS: Record<VaultHookId, LucideIcon> = {
   confetti: PartyPopper,
 };
 
-function randomPin(): string {
-  const buffer = new Uint32Array(1);
-  crypto.getRandomValues(buffer);
-  return String(100_000 + (buffer[0] % 900_000));
-}
-
 function emptyPhotoSlots(): PhotoSlot[] {
   return Array.from({ length: MAX_VAULT_PHOTOS }, () => ({ url: "", preview: "" }));
 }
@@ -119,6 +121,9 @@ export default function VaultSetup() {
   const [refreshing, setRefreshing] = useState(false);
 
   // Content states
+  const [recipientName, setRecipientName] = useState("");
+  const [senderName, setSenderName] = useState("");
+  const [openingNote, setOpeningNote] = useState("");
   const [personalMessage, setPersonalMessage] = useState("");
   const [audioMessage, setAudioMessage] = useState("");
   const [photoSlots, setPhotoSlots] = useState<PhotoSlot[]>(emptyPhotoSlots);
@@ -137,8 +142,6 @@ export default function VaultSetup() {
   const [videoPreview, setVideoPreview] = useState("");
   const [videoSource, setVideoSource] = useState<"file" | "youtube">("file");
   const [uploadingVideo, setUploadingVideo] = useState(false);
-  const [customPin, setCustomPin] = useState("");
-  const [pinConfirm, setPinConfirm] = useState("");
 
   // Celebration mode
   const [vaultMoment, setVaultMoment] = useState<VaultMomentId>(DEFAULT_VAULT_MOMENT);
@@ -165,13 +168,30 @@ export default function VaultSetup() {
   const [saving, setSaving] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [saved, setSaved] = useState(false);
-  const [savedPin, setSavedPin] = useState("");
   const [secretClue, setSecretClue] = useState("");
   const [secretWord, setSecretWord] = useState("");
   const [secretWordConfirm, setSecretWordConfirm] = useState("");
-  const [pinCopied, setPinCopied] = useState(false);
   const [vaultLocked, setVaultLocked] = useState(false);
   const [vaultExpired, setVaultExpired] = useState(false);
+  const [canEditVault, setCanEditVault] = useState(false);
+  const [hasExistingSecretWord, setHasExistingSecretWord] = useState(false);
+  const [hasCustomerEmail, setHasCustomerEmail] = useState(false);
+  const [maskedEmail, setMaskedEmail] = useState("");
+  const [lockedActionNotice, setLockedActionNotice] = useState("");
+
+  // Email OTP modal state (unlock vault before completed / reset secret word anytime)
+  const [otpModalPurpose, setOtpModalPurpose] = useState<null | "unlock_vault" | "reset_secret_word">(null);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpError, setOtpError] = useState("");
+  const [otpInfo, setOtpInfo] = useState("");
+  const [resetClue, setResetClue] = useState("");
+  const [resetWord, setResetWord] = useState("");
+  const [resetWordConfirm, setResetWordConfirm] = useState("");
+
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [photoDragSlot, setPhotoDragSlot] = useState<number | null>(null);
 
@@ -192,13 +212,19 @@ export default function VaultSetup() {
     setGroupItems(Array.isArray(result.groupItems) ? result.groupItems : []);
     setVaultLocked(Boolean(result.vaultLocked));
     setDpRequired(Boolean(result.dpRequired));
+    setCanEditVault(Boolean(result.canEditVault));
+    setHasExistingSecretWord(Boolean(result.hasSecretWord));
+    setHasCustomerEmail(Boolean(result.hasCustomerEmail));
+    setMaskedEmail(result.maskedEmail || "");
+    setOtpCooldown(result.emailOtpCooldown || 0);
+    setRecipientName(result.order.recipient_name || "");
+    setSenderName(result.order.sender_name || result.order.customer_name || "");
+    setOpeningNote(result.order.vault_opening_note || "");
     setPersonalMessage(result.order.personal_message || "");
     setAudioMessage(result.order.vault_audio_message || "");
-    setSecretClue("");
+    setSecretClue(result.order.vault_secret_clue || "");
     setSecretWord("");
     setSecretWordConfirm("");
-    setCustomPin("");
-    setPinConfirm("");
 
     const savedPhotos = Array.isArray(result.order.vault_photos) ? result.order.vault_photos : [];
     const merged = [...savedPhotos];
@@ -269,6 +295,133 @@ export default function VaultSetup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setOtpCooldown(prev => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [otpCooldown]);
+
+  const openOtpModal = (purpose: "unlock_vault" | "reset_secret_word") => {
+    setOtpModalPurpose(purpose);
+    setOtpSent(false);
+    setOtpCode("");
+    setOtpError("");
+    setOtpInfo("");
+    setResetClue(secretClue || order?.vault_secret_clue || "");
+    setResetWord("");
+    setResetWordConfirm("");
+  };
+
+  const handleRequestEmailOtp = async () => {
+    if (!orderId || !otpModalPurpose || otpSending || otpCooldown > 0) return;
+    setOtpSending(true);
+    setOtpError("");
+    setOtpInfo("");
+    try {
+      const res = await requestVaultSetupEmailOtp(orderId, otpModalPurpose);
+      if (!res.ok) {
+        setOtpError(res.message);
+        if (res.cooldownSeconds && res.cooldownSeconds > 0) {
+          setOtpCooldown(res.cooldownSeconds);
+        }
+        return;
+      }
+      setOtpSent(true);
+      if (res.maskedEmail) setMaskedEmail(res.maskedEmail);
+      setOtpCooldown(res.cooldownSeconds || 60);
+      setOtpInfo(res.message);
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : "Gagal mengirim kode OTP ke email.");
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleConfirmEmailOtp = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!orderId || !otpModalPurpose || otpBusy) return;
+
+    const cleanOtp = otpCode.replace(/\D/g, "");
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setOtpError("Masukkan 6 digit kode OTP yang dikirim ke email Anda.");
+      return;
+    }
+
+    if (otpModalPurpose === "unlock_vault") {
+      setOtpBusy(true);
+      setOtpError("");
+      try {
+        const res = await verifyVaultSetupEmailOtpUnlock(orderId, cleanOtp);
+        if (!res.ok) {
+          setOtpError(res.message);
+          return;
+        }
+        setOtpModalPurpose(null);
+        setVaultLocked(false);
+        setSaved(false);
+        setLockedActionNotice("");
+        const refreshed = await fetchVaultSetup(orderId);
+        if (refreshed.ok) applyOrder(refreshed);
+        setGroupItems(prev =>
+          prev.map(item =>
+            item.id === order?.id || item.vault_setup_token === orderId
+              ? { ...item, vault_locked: false }
+              : item
+          )
+        );
+      } catch (err) {
+        setOtpError(err instanceof Error ? err.message : "Gagal memverifikasi kode OTP.");
+      } finally {
+        setOtpBusy(false);
+      }
+      return;
+    }
+
+    const cleanClue = resetClue.trim();
+    const normWord = resetWord.trim().toLowerCase().replace(/\s+/g, " ");
+    const normConfirm = resetWordConfirm.trim().toLowerCase().replace(/\s+/g, " ");
+    const wordCount = normWord ? normWord.split(" ").filter(Boolean).length : 0;
+
+    if (cleanClue.length < 3) {
+      setOtpError("Tuliskan pertanyaan petunjuk (clue) minimal 3 karakter.");
+      return;
+    }
+    if (normWord.length < 4 || normWord.length > 60 || wordCount > 3) {
+      setOtpError("Kata unik baru harus 4–60 karakter dan maksimal 3 kata.");
+      return;
+    }
+    if (normWord !== normConfirm) {
+      setOtpError("Ulangi kata unik baru belum sama.");
+      return;
+    }
+
+    setOtpBusy(true);
+    setOtpError("");
+    try {
+      const res = await verifyVaultSetupEmailOtpResetSecret(orderId, {
+        otp_code: cleanOtp,
+        vault_secret_clue: cleanClue,
+        vault_secret_word: normWord,
+      });
+      if (!res.ok) {
+        setOtpError(res.message);
+        return;
+      }
+      const nextClue = res.secretClue || cleanClue;
+      setSecretClue(nextClue);
+      setHasExistingSecretWord(true);
+      setOrder(prev => (prev ? { ...prev, vault_secret_clue: nextClue } : prev));
+      setOtpModalPurpose(null);
+      setLockedActionNotice("Kata Unik & pertanyaan petunjuk berhasil diperbarui via OTP Email.");
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : "Gagal memperbarui Kata Unik.");
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
   const switchToGroupItem = async (targetToken: string) => {
     const cleanToken = targetToken.trim();
     if (!cleanToken || cleanToken === orderId || saving || loading) return;
@@ -276,7 +429,6 @@ export default function VaultSetup() {
     setPageError("");
     setUploadError("");
     setSaved(false);
-    setSavedPin("");
     setLockConfirmOpen(false);
     setPreviewModalOpen(false);
     setOrderId(cleanToken);
@@ -721,17 +873,20 @@ export default function VaultSetup() {
       setUploadError("Tuliskan pertanyaan petunjuk (clue) minimal 3 karakter agar penerima tahu jawabannya.");
       return false;
     }
-    if (normalizedSecretWord.length < 4 || normalizedSecretWord.length > 60) {
-      setUploadError("Kata rahasia wajib terdiri dari 4–60 karakter.");
-      return false;
-    }
-    if (secretWordCount > 3) {
-      setUploadError("Kata rahasia maksimal 3 kata agar mudah diingat dan diketik penerima.");
-      return false;
-    }
-    if (normalizedSecretConfirm !== normalizedSecretWord) {
-      setUploadError("Ulangi kata rahasia belum sama. Periksa kembali kedua kolom.");
-      return false;
+    const mustValidateSecretWord = !hasExistingSecretWord || normalizedSecretWord.length > 0 || normalizedSecretConfirm.length > 0;
+    if (mustValidateSecretWord) {
+      if (normalizedSecretWord.length < 4 || normalizedSecretWord.length > 60) {
+        setUploadError("Kata unik wajib terdiri dari 4–60 karakter.");
+        return false;
+      }
+      if (secretWordCount > 3) {
+        setUploadError("Kata unik maksimal 3 kata agar mudah diingat dan diketik penerima.");
+        return false;
+      }
+      if (normalizedSecretConfirm !== normalizedSecretWord) {
+        setUploadError("Ulangi kata unik belum sama. Periksa kembali kedua kolom.");
+        return false;
+      }
     }
     if (audioSource === "spotify" && spotifyUrl.trim() && !parseSpotifyEmbedUrl(spotifyUrl)) {
       setUploadError("Periksa kembali link Spotify. Gunakan tautan track, album, atau playlist yang valid.");
@@ -754,6 +909,9 @@ export default function VaultSetup() {
     setUploadError("");
     try {
       const result = await saveVaultSetup(orderId, {
+        recipient_name: recipientName.trim(),
+        sender_name: senderName.trim(),
+        vault_opening_note: openingNote.trim(),
         personal_message: personalMessage,
         foto_vault: photos[0] || "",
         vault_photos: photos,
@@ -793,7 +951,22 @@ export default function VaultSetup() {
       setLockConfirmOpen(false);
       setVaultLocked(true);
       setSaved(true);
-      setSavedPin(result.pin || customPin.trim());
+      if (result.authMode === "passphrase" || normalizedSecretWord) {
+        setHasExistingSecretWord(true);
+      }
+      setSecretWord("");
+      setSecretWordConfirm("");
+      setOrder(prev =>
+        prev
+          ? {
+              ...prev,
+              recipient_name: recipientName.trim() || prev.recipient_name,
+              sender_name: senderName.trim() || prev.sender_name,
+              vault_opening_note: openingNote.trim(),
+              vault_secret_clue: result.secretClue || secretClue.trim(),
+            }
+          : prev
+      );
       setGroupItems(prev =>
         prev.map(item =>
           item.id === order?.id || item.vault_setup_token === orderId
@@ -812,24 +985,6 @@ export default function VaultSetup() {
     setVaultMoment(id);
     const option = VAULT_MOMENTS.find(moment => moment.id === id);
     if (option) setVaultHook(option.defaultHook);
-  };
-
-  const generatePin = () => {
-    const pin = randomPin();
-    setCustomPin(pin);
-    setPinConfirm(pin);
-    setPinCopied(false);
-  };
-
-  const copyPin = () => {
-    if (!customPin) return;
-    void navigator.clipboard
-      .writeText(customPin)
-      .then(() => {
-        setPinCopied(true);
-        window.setTimeout(() => setPinCopied(false), 2200);
-      })
-      .catch(() => setPinCopied(false));
   };
 
   const momentOption = getVaultMoment(vaultMoment) || VAULT_MOMENTS[0];
@@ -995,7 +1150,7 @@ export default function VaultSetup() {
           <span className="vault-setup-kicker">ATELIER PRIVATE SENDER CONSOLE</span>
           <h1 className="vault-setup-main-title">Configure Memory Vault</h1>
           <p className="vault-setup-lead">
-            Siapkan konten kenangan rahasia yang akan terbuka saat penerima kado memindai micro-chip di dasar karya botani Anda.
+            Siapkan konten kenangan rahasia yang akan terbuka saat penerima kado memindai Smart-QR pada karya botani Anda.
           </p>
         </header>
 
@@ -1147,30 +1302,54 @@ export default function VaultSetup() {
             <span className="vault-kicker">Memory Vault · Terkunci</span>
             <h2 className="vault-setup-card-title vault-success-title">Kenangan berhasil dikunci</h2>
             <p className="vault-success-lead">
-              Memoir digital Anda tersimpan permanen di arsip A Chapter. Kurator kami akan mencetak PIN rahasia pada kartu ucapan di dalam boks kado penerima.
+              Memoir digital Anda tersimpan aman di arsip A Chapter dan dijaga oleh{" "}
+              <strong>Kata Unik</strong> pribadi Anda. Privasi terjaga — hanya Anda yang dapat membuka
+              kembali atau mereset Kata Unik melalui verifikasi <strong>OTP Email</strong>.
             </p>
 
-            {savedPin && (
-              <div className="vault-success-pin">
-                <span className="vault-success-pin-label">PIN RAHASIA PENERIMA</span>
-                <strong className="vault-success-pin-value">
-                  {savedPin.replace(/(\d{3})(?=\d)/g, "$1 ")}
-                </strong>
-                <button
-                  type="button"
-                  className="vault-success-pin-copy"
-                  onClick={() => void (async () => {
-                    try {
-                      await navigator.clipboard.writeText(savedPin);
-                      setPinCopied(true);
-                      window.setTimeout(() => setPinCopied(false), 2200);
-                    } catch {
-                      setPinCopied(false);
-                    }
-                  })()}
+            {lockedActionNotice && (
+              <div
+                role="status"
+                style={{
+                  margin: "0.75rem 0 1rem",
+                  padding: "0.8rem 1rem",
+                  borderRadius: "12px",
+                  background: "rgba(31, 106, 60, 0.1)",
+                  border: "1px solid rgba(31, 106, 60, 0.28)",
+                  color: "#1f6a3c",
+                  fontSize: "0.88rem",
+                  fontWeight: 600,
+                }}
+              >
+                ✓ {lockedActionNotice}
+              </div>
+            )}
+
+            {secretClue && (
+              <div
+                style={{
+                  margin: "0.75rem 0 1rem",
+                  padding: "0.85rem 1rem",
+                  borderRadius: "12px",
+                  background: "rgba(197, 168, 128, 0.14)",
+                  border: "1px solid rgba(197, 168, 128, 0.4)",
+                  textAlign: "center",
+                }}
+              >
+                <span
+                  style={{
+                    display: "block",
+                    fontSize: "0.68rem",
+                    fontWeight: 700,
+                    letterSpacing: "0.14em",
+                    textTransform: "uppercase",
+                    color: "#7a2c38",
+                    marginBottom: "0.2rem",
+                  }}
                 >
-                  {pinCopied ? "✓ Tersalin" : "Salin PIN"}
-                </button>
+                  PERTANYAAN PETUNJUK (CLUE) AKTIF
+                </span>
+                <strong style={{ fontSize: "0.94rem", color: "#2d161a" }}>“{secretClue}”</strong>
               </div>
             )}
 
@@ -1239,10 +1418,65 @@ export default function VaultSetup() {
             <div className="vault-next-steps-block">
               <span className="steps-heading">Langkah Berikutnya</span>
               <ol className="steps-numbered-list">
-                <li>Kurator mencetak PIN pada kartu ucapan.</li>
+                <li>Atelier mencetak QR Memory Vault pada karya botani Anda.</li>
                 <li>Kado dikemas dan dikirim ke penerima.</li>
-                <li>Penerima memindai micro-chip dan membuka vault.</li>
+                <li>Penerima memindai QR dan menjawab Kata Unik untuk membuka kenangan.</li>
               </ol>
+            </div>
+
+            {/* Panel Edit & Reset via OTP Email */}
+            <div
+              style={{
+                margin: "1.25rem 0 0.5rem",
+                padding: "1.05rem 1.15rem",
+                borderRadius: "14px",
+                border: "1px solid rgba(107, 31, 42, 0.2)",
+                background: "rgba(255, 252, 247, 0.92)",
+                textAlign: "left",
+              }}
+            >
+              <span
+                style={{
+                  display: "block",
+                  fontSize: "0.68rem",
+                  fontWeight: 700,
+                  letterSpacing: "0.14em",
+                  textTransform: "uppercase",
+                  color: "#7a2c38",
+                  marginBottom: "0.3rem",
+                }}
+              >
+                KEAMANAN &amp; PEMULIHAN (OTP EMAIL)
+              </span>
+              <p style={{ margin: "0 0 0.85rem", fontSize: "0.84rem", color: "#5e4a4e", lineHeight: 1.5 }}>
+                {canEditVault
+                  ? "Ingin mengubah tulisan, foto, atau lupa Kata Unik? Verifikasi OTP akan dikirim ke email terdaftar Anda agar privasi tetap aman."
+                  : "Pesanan sudah berstatus Selesai / Terkirim sehingga isi Memory Vault sudah final. Anda tetap dapat mengubah Kata Unik kapan saja melalui OTP Email."}
+                {hasCustomerEmail && maskedEmail ? (
+                  <>
+                    {" "}
+                    Email terdaftar: <strong>{maskedEmail}</strong>.
+                  </>
+                ) : null}
+              </p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
+                {canEditVault && (
+                  <button
+                    type="button"
+                    className="btn-pill btn-pill-secondary"
+                    onClick={() => openOtpModal("unlock_vault")}
+                  >
+                    Ubah Isi Memory Vault (OTP Email)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-pill btn-pill-secondary"
+                  onClick={() => openOtpModal("reset_secret_word")}
+                >
+                  Lupa / Ubah Kata Unik (OTP Email)
+                </button>
+              </div>
             </div>
 
             {nextPendingGroupItem && (
@@ -2242,16 +2476,64 @@ export default function VaultSetup() {
                       maxLength={40}
                       value={momentLabel}
                       onChange={e => setMomentLabel(e.target.value.slice(0, 40))}
-                      placeholder="Contoh: Perpisahan SMA, Reuni 10 Tahun..."
+                      placeholder="Contoh: Perpisahan SMA, Reuni 10 Tahun, Just Because..."
                       className="form-input"
                     />
                     <span className="char-counter">{momentLabel.length} / 40 karakter</span>
-                    <p className="drop-hint">
-                      Untuk momen custom, pilih salah satu hook kurasi di bawah. Animasi yang digambar
-                      khusus bisa diajukan manual ke concierge setelah brankas dikunci.
-                    </p>
                   </div>
                 )}
+
+                <div
+                  className="vault-option-block"
+                  style={{ display: "grid", gap: "0.75rem", marginTop: "1rem" }}
+                >
+                  <span className="vault-toolbar-label">TULISAN LAYAR PEMBUKA PENERIMA</span>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "0.75rem" }}>
+                    <div>
+                      <label htmlFor="vault-recipient-name" className="vault-file-label">
+                        Nama Penerima (tampil di “UNTUK ...”)
+                      </label>
+                      <input
+                        id="vault-recipient-name"
+                        type="text"
+                        maxLength={120}
+                        value={recipientName}
+                        onChange={e => setRecipientName(e.target.value)}
+                        placeholder="Contoh: Nadia, Mama, Kak Raka..."
+                        className="form-input"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="vault-sender-name" className="vault-file-label">
+                        Nama Pengirim (tampil di “Disimpan oleh ...”)
+                      </label>
+                      <input
+                        id="vault-sender-name"
+                        type="text"
+                        maxLength={120}
+                        value={senderName}
+                        onChange={e => setSenderName(e.target.value)}
+                        placeholder="Nama atau panggilan Anda"
+                        className="form-input"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="vault-opening-note" className="vault-file-label">
+                      Kalimat Pembuka Singkat <em>(opsional)</em>
+                    </label>
+                    <input
+                      id="vault-opening-note"
+                      type="text"
+                      maxLength={160}
+                      value={openingNote}
+                      onChange={e => setOpeningNote(e.target.value.slice(0, 160))}
+                      placeholder="Contoh: Terima kasih sudah menemani setiap langkahku sejauh ini."
+                      className="form-input"
+                    />
+                    <span className="char-counter">{openingNote.length} / 160 karakter · Kosongkan jika hanya ingin menampilkan nama pengirim.</span>
+                  </div>
+                </div>
 
                 <div className="vault-option-block">
                   <span className="vault-toolbar-label">SKIN PENERIMA</span>
@@ -2324,12 +2606,29 @@ export default function VaultSetup() {
               {/* MANDATORY SECRET WORD */}
               <section className="vault-setup-card vault-pin-mandatory-card">
                 <div className="card-step-badge">WAJIB · KEAMANAN</div>
-                <h2 className="vault-setup-card-title">Kata Rahasia Pembuka Brankas</h2>
+                <h2 className="vault-setup-card-title">Kata Unik Pembuka Brankas</h2>
                 <p className="vault-setup-card-sub">
-                  Buat pertanyaan petunjuk &amp; kata rahasia singkat (<strong>maksimal 3 kata</strong>)
+                  Buat pertanyaan petunjuk &amp; kata unik singkat (<strong>maksimal 3 kata</strong>)
                   yang hanya diketahui Anda dan penerima. Saat penerima memindai QR, mereka cukup menjawab
-                  kata rahasia ini — tanpa kartu PIN gosok.
+                  kata unik ini — tanpa kartu PIN gosok.
                 </p>
+                {hasExistingSecretWord && (
+                  <p
+                    style={{
+                      margin: "0 0 0.85rem",
+                      padding: "0.65rem 0.85rem",
+                      borderRadius: "10px",
+                      background: "rgba(31, 106, 60, 0.08)",
+                      border: "1px solid rgba(31, 106, 60, 0.22)",
+                      color: "#1f6a3c",
+                      fontSize: "0.82rem",
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    Kata unik sebelumnya sudah tersimpan aman. Kosongkan kolom Kata Unik di bawah bila
+                    Anda hanya ingin mengubah isi kenangan tanpa mengganti kata unik.
+                  </p>
+                )}
 
                 <div className="vault-pin-config-grid">
                   <label htmlFor="vault-secret-clue" className="vault-file-label">
@@ -2346,7 +2645,7 @@ export default function VaultSetup() {
                   />
 
                   <label htmlFor="vault-secret-word" className="vault-file-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span>Kata Rahasia (Maks. 3 Kata)</span>
+                    <span>{hasExistingSecretWord ? "Kata Unik Baru (Opsional, Maks. 3 Kata)" : "Kata Unik (Maks. 3 Kata)"}</span>
                     <span style={{ fontSize: "0.75rem", color: secretWordCount > 3 ? "#b91c1c" : "#6d5a52" }}>
                       {secretWordCount} / 3 kata
                     </span>
@@ -2358,12 +2657,16 @@ export default function VaultSetup() {
                     maxLength={60}
                     value={secretWord}
                     onChange={e => setSecretWord(e.target.value)}
-                    placeholder="Contoh: kopi kenangan (min. 4 karakter, maks. 3 kata)"
+                    placeholder={
+                      hasExistingSecretWord
+                        ? "Kosongkan jika tetap pakai kata unik sebelumnya"
+                        : "Contoh: kopi kenangan (min. 4 karakter, maks. 3 kata)"
+                    }
                     className="form-input"
                   />
 
                   <label htmlFor="vault-secret-word-confirm" className="vault-file-label">
-                    Ulangi Kata Rahasia
+                    {hasExistingSecretWord ? "Ulangi Kata Unik Baru" : "Ulangi Kata Unik"}
                   </label>
                   <input
                     id="vault-secret-word-confirm"
@@ -2372,7 +2675,11 @@ export default function VaultSetup() {
                     maxLength={60}
                     value={secretWordConfirm}
                     onChange={e => setSecretWordConfirm(e.target.value)}
-                    placeholder="Ketik ulang kata rahasia yang sama"
+                    placeholder={
+                      hasExistingSecretWord
+                        ? "Kosongkan jika tidak mengganti kata unik"
+                        : "Ketik ulang kata unik yang sama"
+                    }
                     className="form-input"
                   />
                 </div>
@@ -2464,8 +2771,8 @@ export default function VaultSetup() {
             <div className="vault-preview-content">
               <VaultExperience
                 previewData={{
-                  nama_pembeli: order?.recipient_name || "Recipient Name",
-                  dari: order?.sender_name || "Sender Name",
+                  nama_pembeli: recipientName.trim() || order?.recipient_name || "Kamu",
+                  dari: senderName.trim() || order?.sender_name || order?.customer_name || "Someone Special",
                   pesan_personal: personalMessage || "Pesan kenangan manis Anda...",
                   foto_vault: primaryPhotoPreview,
                   vault_photos: photos,
@@ -2474,6 +2781,7 @@ export default function VaultSetup() {
                   vault_letter_style: letterStyle as unknown as Record<string, unknown>,
                   vault_moment: vaultMoment,
                   vault_moment_label: vaultMoment === "custom" ? momentLabel.trim() : "",
+                  vault_opening_note: openingNote.trim(),
                   vault_skin: vaultSkin,
                   vault_hook_id: vaultHook,
                   audio_url:
@@ -2513,11 +2821,16 @@ export default function VaultSetup() {
             <span className="vault-lock-kicker">KONFIRMASI TERAKHIR</span>
             <h2 id="vault-lock-title" className="vault-lock-title">Kunci kenangan ini?</h2>
             <p className="vault-lock-lead">
-              Setelah dikunci, isi brankas dan PIN <strong>tidak dapat diubah lagi</strong>.
-              Periksa sekali lagi apakah semua sudah sesuai.
+              Setelah dikunci, brankas dijaga oleh Kata Unik Anda. Anda masih dapat membuka kembali
+              untuk mengedit isi sebelum pesanan berstatus <strong>Selesai</strong> melalui verifikasi{" "}
+              <strong>OTP Email</strong>.
             </p>
 
             <dl className="vault-lock-summary">
+              <div>
+                <dt>Penerima</dt>
+                <dd>{recipientName.trim() || order?.recipient_name || "Kamu"}</dd>
+              </div>
               <div>
                 <dt>Momen</dt>
                 <dd>
@@ -2530,16 +2843,16 @@ export default function VaultSetup() {
                 <dd>{skinOption.name}</dd>
               </div>
               <div>
-                <dt>Hook</dt>
-                <dd>{hookOption.name}</dd>
-              </div>
-              <div>
                 <dt>Foto</dt>
                 <dd>{photos.length} foto</dd>
               </div>
               <div>
-                <dt>PIN</dt>
-                <dd className="vault-lock-pin">{customPin.replace(/(\d{3})(?=\d)/g, "$1 ")}</dd>
+                <dt>Petunjuk</dt>
+                <dd>{secretClue.trim() || "—"}</dd>
+              </div>
+              <div>
+                <dt>Kata Unik</dt>
+                <dd>{normalizedSecretWord || (hasExistingSecretWord ? "Tetap kata unik sebelumnya" : "—")}</dd>
               </div>
             </dl>
 
@@ -2570,6 +2883,194 @@ export default function VaultSetup() {
           </div>
         </div>
       )}
+      {/* EMAIL OTP VERIFICATION MODAL (UNLOCK VAULT / RESET SECRET WORD) */}
+      {otpModalPurpose && (
+        <div
+          className="modal-overlay open vault-lock-overlay"
+          style={{ zIndex: 530 }}
+          onClick={() => {
+            if (!otpBusy && !otpSending) setOtpModalPurpose(null);
+          }}
+        >
+          <div
+            className="vault-lock-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="vault-email-otp-title"
+            onClick={e => e.stopPropagation()}
+          >
+            <span className="vault-lock-kicker">VERIFIKASI OTP EMAIL</span>
+            <h2 id="vault-email-otp-title" className="vault-lock-title">
+              {otpModalPurpose === "unlock_vault"
+                ? "Buka Kunci Edit Memory Vault"
+                : "Reset Kata Unik Memory Vault"}
+            </h2>
+            <p className="vault-lock-lead">
+              {hasCustomerEmail ? (
+                <>
+                  Kode OTP 6 digit akan dikirim ke email terdaftar{" "}
+                  <strong>{maskedEmail}</strong> untuk menjaga privasi Memory Vault Anda.
+                </>
+              ) : (
+                <>
+                  Alamat email pemulihan belum terdaftar pada pesanan ini. Hubungi Concierge WhatsApp A Chapter untuk mendaftarkan email Anda terlebih dahulu.
+                </>
+              )}
+            </p>
+
+            {hasCustomerEmail ? (
+              <form onSubmit={handleConfirmEmailOtp} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                <button
+                  type="button"
+                  className="btn-pill btn-pill-secondary"
+                  disabled={otpSending || otpCooldown > 0}
+                  onClick={() => void handleRequestEmailOtp()}
+                  style={{ width: "100%" }}
+                >
+                  {otpSending
+                    ? "Mengirim kode OTP ke email..."
+                    : otpCooldown > 0
+                      ? `Kirim ulang OTP (${otpCooldown}d)`
+                      : otpSent
+                        ? "Kirim Ulang Kode OTP ke Email"
+                        : "Kirim Kode OTP ke Email"}
+                </button>
+
+                {otpInfo && (
+                  <p
+                    role="status"
+                    style={{
+                      margin: 0,
+                      padding: "0.65rem 0.85rem",
+                      borderRadius: "10px",
+                      background: "rgba(31, 106, 60, 0.1)",
+                      color: "#1f6a3c",
+                      fontSize: "0.84rem",
+                    }}
+                  >
+                    {otpInfo}
+                  </p>
+                )}
+
+                <div>
+                  <label htmlFor="vault-setup-email-otp" className="vault-file-label">
+                    Kode OTP 6 Digit dari Email
+                  </label>
+                  <input
+                    id="vault-setup-email-otp"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={e => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="000000"
+                    className="form-input"
+                    style={{ textAlign: "center", letterSpacing: "0.24em", fontWeight: 700, fontSize: "1.1rem" }}
+                  />
+                </div>
+
+                {otpModalPurpose === "reset_secret_word" && (
+                  <>
+                    <div>
+                      <label htmlFor="vault-reset-clue" className="vault-file-label">
+                        Pertanyaan Petunjuk (Clue) Baru
+                      </label>
+                      <input
+                        id="vault-reset-clue"
+                        type="text"
+                        maxLength={120}
+                        value={resetClue}
+                        onChange={e => setResetClue(e.target.value)}
+                        placeholder="Contoh: Tempat pertama kali kita ketemu?"
+                        className="form-input"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="vault-reset-word" className="vault-file-label">
+                        Kata Unik Baru (Min. 4 karakter, maks. 3 kata)
+                      </label>
+                      <input
+                        id="vault-reset-word"
+                        type="text"
+                        autoComplete="off"
+                        maxLength={60}
+                        value={resetWord}
+                        onChange={e => setResetWord(e.target.value)}
+                        placeholder="Contoh: kopi kenangan"
+                        className="form-input"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="vault-reset-word-confirm" className="vault-file-label">
+                        Ulangi Kata Unik Baru
+                      </label>
+                      <input
+                        id="vault-reset-word-confirm"
+                        type="text"
+                        autoComplete="off"
+                        maxLength={60}
+                        value={resetWordConfirm}
+                        onChange={e => setResetWordConfirm(e.target.value)}
+                        placeholder="Ketik ulang kata unik baru"
+                        className="form-input"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {otpError && (
+                  <div className="vault-setup-error" role="alert">
+                    {otpError}
+                  </div>
+                )}
+
+                <div className="vault-lock-actions">
+                  <button
+                    type="button"
+                    className="btn-pill btn-pill-secondary"
+                    onClick={() => setOtpModalPurpose(null)}
+                    disabled={otpBusy}
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="hero-cta hero-cta-primary vault-lock-submit"
+                    disabled={otpBusy || otpCode.length !== 6}
+                  >
+                    {otpBusy
+                      ? "Memverifikasi..."
+                      : otpModalPurpose === "unlock_vault"
+                        ? "Verifikasi & Buka Edit →"
+                        : "Verifikasi & Simpan Kata Unik →"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="vault-lock-actions">
+                <button
+                  type="button"
+                  className="btn-pill btn-pill-secondary"
+                  onClick={() => setOtpModalPurpose(null)}
+                >
+                  Tutup
+                </button>
+                <a
+                  href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
+                    `Halo A Chapter Concierge, saya ingin mendaftarkan email pemulihan untuk pesanan #${orderLabel} agar bisa memakai OTP Memory Vault.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hero-cta hero-cta-primary vault-lock-submit"
+                >
+                  Hubungi Concierge WA →
+                </a>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       <PhotoboothCameraModal
         open={cameraModalOpen}
         onClose={() => setCameraModalOpen(false)}

@@ -493,7 +493,7 @@ export default function ProductDetail() {
               </div>
 
               <p className="pdp-cta-note">
-                Termasuk Smart QR Memory Vault dengan PIN 6 digit wajib. Tidak ada pembayaran di halaman ini.
+                Termasuk Smart QR Memory Vault dengan Kata Unik pribadi &amp; keamanan OTP Email. Tidak ada pembayaran di halaman ini.
               </p>
             </div>
 

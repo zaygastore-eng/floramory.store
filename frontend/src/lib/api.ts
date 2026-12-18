@@ -56,10 +56,9 @@ export interface Product extends CatalogProduct {
   /** NULL = vault arsip lama; nilai lain = celebration mode. */
   vault_moment?: string | null;
   vault_moment_label?: string;
+  vault_opening_note?: string;
   vault_skin?: string;
   vault_hook_id?: string;
-  /** Hanya penanda aman; angka PIN tidak pernah dikirim ke UI admin. */
-  vault_pin_set?: boolean;
   is_catalog: boolean;
   recipient_whatsapp?: string;
   order_id?: string | null;
@@ -81,6 +80,7 @@ export interface PreOrder {
   nuansa?: string;
   inisial?: string;
   customer_name: string;
+  customer_email?: string;
   whatsapp: string;
   shipping_city?: string;
   shipping_address?: string;
@@ -98,16 +98,16 @@ export interface PreOrder {
   vault_letter_style?: Record<string, unknown>;
   vault_moment?: string | null;
   vault_moment_label?: string;
+  vault_opening_note?: string;
   vault_skin?: string;
   vault_hook_id?: string;
+  vault_secret_clue?: string;
   audio_url?: string;
   audio_durasi?: number;
   vault_audio_message?: string;
   video_url?: string;
   video_addon?: boolean;
   vault_submitted_at?: string;
-  /** Hanya penanda aman; angka PIN tidak pernah dikirim ke UI admin. */
-  vault_pin_set?: boolean;
   vault_setup_token?: string;
   vault_setup_expires_at?: string;
   vault_locked_at?: string;
@@ -126,6 +126,7 @@ export interface PreOrderItemInput {
 
 export interface PreOrderGroupInput {
   customer_name: string;
+  customer_email: string;
   whatsapp: string;
   is_vip?: boolean;
   shipping_city?: string;
@@ -485,39 +486,6 @@ async function adminRequest(
   return data;
 }
 
-/** Ambil PIN untuk keperluan cetak. RPC mencatat siapa yang mengakses. */
-export async function revealVaultPin(orderId: string, reason = "print"): Promise<string> {
-  const data = await adminRequest("POST", "/rest/v1/rpc/admin_reveal_vault_pin", {
-    body: { p_order_id: orderId, p_reason: reason },
-  });
-  const result = (data || {}) as Record<string, unknown>;
-  if (result.ok === false) {
-    const code = String(result.code || "");
-    const messages: Record<string, string> = {
-      not_found: "Pesanan tidak ditemukan.",
-      no_pin: "PIN belum tersedia untuk pesanan ini.",
-      invalid_pin: "PIN tersimpan tidak valid.",
-    };
-    throw new Error(messages[code] || "Gagal mengambil PIN kartu.");
-  }
-  const pin = String(result.pin || "").trim();
-  if (!/^\d{6}$/.test(pin)) throw new Error("PIN kartu tidak valid.");
-  return pin;
-}
-
-/** Simpan PIN baru dari panel Admin tanpa mengirim plaintext lewat REST. */
-export async function setAdminProductPin(productId: string, pin: string): Promise<void> {
-  const data = await adminRequest("POST", "/rest/v1/rpc/admin_set_vault_pin", {
-    body: { p_product_id: productId, p_pin: pin },
-  });
-  const result = (data || {}) as Record<string, unknown>;
-  if (result.ok === false) {
-    throw new Error(String(result.code || "") === "invalid_pin"
-      ? "PIN harus terdiri dari 6 digit angka."
-      : "Gagal menyimpan PIN kartu.");
-  }
-}
-
 function extractErrorMessage(data: unknown, fallback: string): string {
   if (typeof data === "string" && data.trim()) return data.trim();
   if (data && typeof data === "object" && !Array.isArray(data)) {
@@ -560,88 +528,88 @@ async function callVaultPin(payload: Record<string, string>): Promise<Record<str
   return data as Record<string, unknown>;
 }
 
-export async function verifyVaultPin(
-  productId: string,
-  pin: string
-): Promise<{ ok: boolean; verified: boolean; locked?: boolean; attemptsRemaining?: number; message?: string }> {
-  const data = await callVaultPin({ action: "verify", product_id: productId, pin });
-  return {
-    ok: data.ok === true,
-    verified: data.verified === true,
-    ...(data.locked === true ? { locked: true } : {}),
-    ...(typeof data.attemptsRemaining === "number" ? { attemptsRemaining: data.attemptsRemaining } : {}),
-    ...(typeof data.message === "string" ? { message: data.message } : {}),
-  };
-}
-
-export type VaultAuthMode = "passphrase" | "whatsapp_otp" | "pin" | "none";
+export type VaultAuthMode = "passphrase" | "none";
 
 export interface VaultPreviewResult {
   product: Product;
   authMode: VaultAuthMode;
   secretClue?: string;
-  maskedWhatsapp?: string;
-  cooldownSeconds?: number;
-  hasPin: boolean;
+  hasRecoveryEmail?: boolean;
+  maskedRecoveryEmail?: string;
+  recoveryCooldownSeconds?: number;
   hasVault: boolean;
   unlocked: boolean;
   locked: boolean;
 }
 
 /**
- * Metadata brankas yang aman ditampilkan sebelum verifikasi Kata Rahasia / OTP / PIN.
+ * Metadata brankas yang aman ditampilkan sebelum verifikasi Kata Unik.
  * Isi surat/media hanya ikut jika produk memang tidak terkunci.
  */
 export async function fetchVaultPreview(productId: string): Promise<VaultPreviewResult | null> {
   const data = await callVaultPin({ action: "preview", product_id: productId });
   if (data.ok !== true || !isRecord(data.product)) return null;
   const rawMode = String(data.auth_mode || "");
-  const authMode: VaultAuthMode =
-    rawMode === "passphrase" || rawMode === "whatsapp_otp" || rawMode === "pin" || rawMode === "none"
-      ? rawMode
-      : data.has_pin === true
-        ? "pin"
-        : "none";
+  const authMode: VaultAuthMode = rawMode === "passphrase" ? "passphrase" : "none";
   return {
     product: normalizeProduct(data.product as Partial<Product>),
     authMode,
     ...(typeof data.secret_clue === "string" && data.secret_clue
       ? { secretClue: data.secret_clue }
       : {}),
-    ...(typeof data.masked_whatsapp === "string" && data.masked_whatsapp
-      ? { maskedWhatsapp: data.masked_whatsapp }
+    ...(data.has_recovery_email === true ? { hasRecoveryEmail: true } : {}),
+    ...(typeof data.masked_recovery_email === "string" && data.masked_recovery_email
+      ? { maskedRecoveryEmail: data.masked_recovery_email }
       : {}),
-    ...(typeof data.cooldown_seconds === "number"
-      ? { cooldownSeconds: data.cooldown_seconds }
+    ...(typeof data.recovery_cooldown_seconds === "number"
+      ? { recoveryCooldownSeconds: data.recovery_cooldown_seconds }
       : {}),
-    hasPin: data.has_pin === true,
     hasVault: data.has_vault === true,
     unlocked: data.unlocked === true,
     locked: data.locked === true,
   };
 }
 
-export interface VaultRequestOtpResult {
+export async function requestVaultSecretResetOtp(productId: string): Promise<{
   ok: boolean;
   sent: boolean;
-  maskedWhatsapp?: string;
-  expiresIn?: number;
+  maskedEmail?: string;
   cooldownSeconds?: number;
+  noEmail?: boolean;
   locked?: boolean;
   message?: string;
-}
-
-/**
- * Minta server mengirim kode OTP 6 digit ke WhatsApp penerima via Meta Cloud API.
- */
-export async function requestVaultOtp(productId: string): Promise<VaultRequestOtpResult> {
-  const data = await callVaultPin({ action: "request_otp", product_id: productId });
+}> {
+  const data = await callVaultPin({ action: "request_secret_reset_otp", product_id: productId });
   return {
     ok: data.ok === true,
     sent: data.sent === true,
-    ...(typeof data.masked_whatsapp === "string" ? { maskedWhatsapp: data.masked_whatsapp } : {}),
-    ...(typeof data.expires_in === "number" ? { expiresIn: data.expires_in } : {}),
+    ...(typeof data.masked_email === "string" ? { maskedEmail: data.masked_email } : {}),
     ...(typeof data.cooldown_seconds === "number" ? { cooldownSeconds: data.cooldown_seconds } : {}),
+    ...(data.no_email === true ? { noEmail: true } : {}),
+    ...(data.locked === true ? { locked: true } : {}),
+    ...(typeof data.message === "string" ? { message: data.message } : {}),
+  };
+}
+
+export async function confirmVaultSecretReset(
+  productId: string,
+  payload: { otp_code: string; secret_clue: string; secret_word: string }
+): Promise<{
+  ok: boolean;
+  secretClue?: string;
+  locked?: boolean;
+  message?: string;
+}> {
+  const data = await callVaultPin({
+    action: "confirm_secret_reset",
+    product_id: productId,
+    otp_code: payload.otp_code,
+    secret_clue: payload.secret_clue,
+    secret_word: payload.secret_word,
+  });
+  return {
+    ok: data.ok === true,
+    ...(typeof data.secret_clue === "string" ? { secretClue: data.secret_clue } : {}),
     ...(data.locked === true ? { locked: true } : {}),
     ...(typeof data.message === "string" ? { message: data.message } : {}),
   };
@@ -663,13 +631,12 @@ export interface VaultOpenResult {
  */
 export async function openVault(
   productId: string,
-  options: { passphrase?: string; pin?: string; token?: string }
+  options: { passphrase?: string; token?: string }
 ): Promise<VaultOpenResult> {
   const data = await callVaultPin({
     action: "open",
     product_id: productId,
     ...(options.passphrase ? { passphrase: options.passphrase } : {}),
-    ...(options.pin ? { pin: options.pin } : {}),
     ...(options.token ? { token: options.token } : {}),
   });
   return {
@@ -723,6 +690,12 @@ export async function fetchVaultSetup(orderId: string): Promise<{
   vaultLocked?: boolean;
   vaultExpired?: boolean;
   dpRequired?: boolean;
+  canEditVault?: boolean;
+  hasSecretWord?: boolean;
+  hasCustomerEmail?: boolean;
+  maskedEmail?: string;
+  emailOtpCooldown?: number;
+  emailOtpLocked?: boolean;
 }> {
   const { status, data } = await callVaultSetup({ action: "get", order_id: orderId });
   if (data.expired === true || data.vault_expired === true) {
@@ -763,6 +736,84 @@ export async function fetchVaultSetup(orderId: string): Promise<{
     vaultLocked: data.vault_locked === true,
     vaultExpired: data.vault_expired === true,
     dpRequired: data.dp_required === true,
+    canEditVault: data.can_edit_vault === true,
+    hasSecretWord: data.has_secret_word === true,
+    hasCustomerEmail: data.has_customer_email === true,
+    maskedEmail: typeof data.masked_email === "string" ? data.masked_email : "",
+    emailOtpCooldown: typeof data.email_otp_cooldown === "number" ? data.email_otp_cooldown : 0,
+    emailOtpLocked: data.email_otp_locked === true,
+  };
+}
+
+export async function requestVaultSetupEmailOtp(
+  orderId: string,
+  purpose: "unlock_vault" | "reset_secret_word"
+): Promise<{
+  ok: boolean;
+  sent: boolean;
+  maskedEmail?: string;
+  cooldownSeconds?: number;
+  noEmail?: boolean;
+  locked?: boolean;
+  message: string;
+}> {
+  const { status, data } = await callVaultSetup({
+    action: "request-email-otp",
+    order_id: orderId,
+    purpose,
+  });
+  return {
+    ok: status < 400 && data.ok === true,
+    sent: data.sent === true,
+    ...(typeof data.masked_email === "string" ? { maskedEmail: data.masked_email } : {}),
+    ...(typeof data.cooldown_seconds === "number" ? { cooldownSeconds: data.cooldown_seconds } : {}),
+    ...(data.no_email === true ? { noEmail: true } : {}),
+    ...(data.locked === true ? { locked: true } : {}),
+    message: String(data.message || "Gagal mengirim kode OTP ke email."),
+  };
+}
+
+export async function verifyVaultSetupEmailOtpUnlock(
+  orderId: string,
+  otpCode: string
+): Promise<{
+  ok: boolean;
+  unlocked?: boolean;
+  locked?: boolean;
+  message: string;
+}> {
+  const { status, data } = await callVaultSetup({
+    action: "verify-email-otp-unlock",
+    order_id: orderId,
+    otp_code: otpCode,
+  });
+  return {
+    ok: status < 400 && data.ok === true,
+    unlocked: data.unlocked === true,
+    ...(data.locked === true ? { locked: true } : {}),
+    message: String(data.message || "Gagal memverifikasi kode OTP."),
+  };
+}
+
+export async function verifyVaultSetupEmailOtpResetSecret(
+  orderId: string,
+  payload: { otp_code: string; vault_secret_clue: string; vault_secret_word: string }
+): Promise<{
+  ok: boolean;
+  secretClue?: string;
+  locked?: boolean;
+  message: string;
+}> {
+  const { status, data } = await callVaultSetup({
+    action: "verify-email-otp-reset-secret",
+    order_id: orderId,
+    ...payload,
+  });
+  return {
+    ok: status < 400 && data.ok === true,
+    ...(typeof data.secret_clue === "string" ? { secretClue: data.secret_clue } : {}),
+    ...(data.locked === true ? { locked: true } : {}),
+    message: String(data.message || "Gagal mereset Kata Unik."),
   };
 }
 
@@ -938,6 +989,9 @@ export async function uploadVaultMedia(
 export async function saveVaultSetup(
   orderId: string,
   payload: {
+    recipient_name?: string;
+    sender_name?: string;
+    vault_opening_note?: string;
     personal_message: string;
     foto_vault: string;
     vault_photos?: string[];
@@ -952,7 +1006,6 @@ export async function saveVaultSetup(
     audio_durasi?: number;
     vault_audio_message?: string;
     video_url: string;
-    vault_pin?: string;
     vault_secret_clue?: string;
     vault_secret_word?: string;
   }
@@ -962,7 +1015,8 @@ export async function saveVaultSetup(
   locked?: boolean;
   expired?: boolean;
   dpRequired?: boolean;
-  pin?: string;
+  authMode?: string;
+  secretClue?: string;
 }> {
   const { status, data } = await callVaultSetup({
     action: "save",
@@ -975,7 +1029,8 @@ export async function saveVaultSetup(
     ...(data.locked === true ? { locked: true } : {}),
     ...(data.expired === true ? { expired: true } : {}),
     ...(data.dp_required === true ? { dpRequired: true } : {}),
-    ...(typeof data.pin === "string" ? { pin: data.pin } : {}),
+    ...(typeof data.auth_mode === "string" ? { authMode: data.auth_mode } : {}),
+    ...(typeof data.secret_clue === "string" ? { secretClue: data.secret_clue } : {}),
   };
 }
 
@@ -1191,9 +1246,9 @@ function normalizeProduct(obj: Partial<Product>): Product {
           : {},
     vault_moment: String(obj.vault_moment ?? record.vault_moment ?? "").trim() || null,
     vault_moment_label: String(obj.vault_moment_label ?? record.vault_moment_label ?? "").trim(),
+    vault_opening_note: String(obj.vault_opening_note ?? record.vault_opening_note ?? "").trim(),
     vault_skin: String(obj.vault_skin ?? record.vault_skin ?? "").trim(),
     vault_hook_id: String(obj.vault_hook_id ?? record.vault_hook_id ?? "").trim(),
-    vault_pin_set: Boolean(obj.vault_pin_set ?? record.vault_pin_set ?? false),
     is_catalog: Boolean(obj.is_catalog ?? record.is_catalog ?? false),
     recipient_whatsapp: String(obj.recipient_whatsapp || record.recipient_whatsapp || "").trim(),
     order_id: String(obj.order_id || record.order_id || "").trim() || null,
@@ -1290,6 +1345,7 @@ function normalizePreOrder(obj: Partial<PreOrder> & Record<string, unknown>): Pr
     nuansa: String(obj.nuansa || "").trim(),
     inisial: String(obj.inisial || "").trim(),
     customer_name: String(obj.customer_name || "").trim(),
+    customer_email: String(obj.customer_email || "").trim().toLowerCase(),
     whatsapp: String(obj.whatsapp || "").trim(),
     shipping_city: String(obj.shipping_city || "").trim(),
     shipping_address: String(obj.shipping_address || "").trim(),
@@ -1313,15 +1369,16 @@ function normalizePreOrder(obj: Partial<PreOrder> & Record<string, unknown>): Pr
         : {},
     vault_moment: String(obj.vault_moment ?? "").trim() || null,
     vault_moment_label: String(obj.vault_moment_label || "").trim(),
+    vault_opening_note: String(obj.vault_opening_note || "").trim(),
     vault_skin: String(obj.vault_skin || "").trim(),
     vault_hook_id: String(obj.vault_hook_id || "").trim(),
+    vault_secret_clue: String(obj.vault_secret_clue || "").trim(),
     audio_url: String(obj.audio_url || "").trim(),
     audio_durasi: Number(obj.audio_durasi) || 0,
     vault_audio_message: String(obj.vault_audio_message || "").trim(),
     video_url: String(obj.video_url || "").trim(),
     video_addon: obj.video_addon === true,
     vault_submitted_at: String(obj.vault_submitted_at || "").trim(),
-    vault_pin_set: Boolean(obj.vault_pin_set ?? false),
     vault_setup_token: String(obj.vault_setup_token || "").trim(),
     vault_setup_expires_at: String(obj.vault_setup_expires_at || "").trim(),
     vault_locked_at: String(obj.vault_locked_at || "").trim(),
@@ -1426,7 +1483,7 @@ export async function fetchCatalogProducts(category?: CatalogCategory): Promise<
 // Kolom eksplisit (bukan select=*). created_at/updated_at terakhir
 // tidak diambil: tidak dipakai UI admin.
 const MANAGED_PRODUCTS_SELECT =
-  "id,nama_produk,kategori,tier,harga,bunga,deskripsi,bahan,ukuran,nama_pembeli,dari,pesan_personal,foto_produk,foto_qr,gallery_photos,color_photos,audio_url,audio_durasi,video_url,foto_vault,vault_photos,vault_photobooth_theme,vault_photobooth_config,vault_letter_style,vault_moment,vault_moment_label,vault_skin,vault_hook_id,vault_pin_set,is_catalog,recipient_whatsapp,order_id,status,deleted_at";
+  "id,nama_produk,kategori,tier,harga,bunga,deskripsi,bahan,ukuran,nama_pembeli,dari,pesan_personal,foto_produk,foto_qr,gallery_photos,color_photos,audio_url,audio_durasi,video_url,foto_vault,vault_photos,vault_photobooth_theme,vault_photobooth_config,vault_letter_style,vault_moment,vault_moment_label,vault_opening_note,vault_skin,vault_hook_id,is_catalog,recipient_whatsapp,order_id,status,deleted_at";
 
 function invalidateProductCaches() {
   cachedCatalog = null;
@@ -1718,6 +1775,7 @@ export async function createGroupPreOrder(
     },
     body: JSON.stringify({
       customer_name: group.customer_name.trim(),
+      customer_email: group.customer_email.trim().toLowerCase(),
       whatsapp: normalizeWhatsApp(group.whatsapp),
       is_vip: Boolean(group.is_vip),
       shipping_city: (group.shipping_city || "").trim(),
@@ -1771,7 +1829,7 @@ function isTierConstraintError(message: string): boolean {
 
 // Kolom eksplisit (bukan select=*). updated_at tidak dipakai UI.
 const PREORDER_SELECT =
-  "id,order_number,group_id,group_number,group_item_index,group_item_count,group_total_amount,group_dp_amount,total_amount,dp_amount,nuansa,inisial,customer_name,whatsapp,shipping_city,shipping_address,product_id,product_name,custom_request,recipient_name,sender_name,personal_message,recipient_whatsapp,foto_vault,vault_photos,vault_photobooth_theme,vault_photobooth_config,vault_letter_style,vault_moment,vault_moment_label,vault_skin,vault_hook_id,audio_url,audio_durasi,vault_audio_message,video_url,video_addon,vault_submitted_at,vault_pin_set,vault_setup_token,vault_setup_expires_at,vault_locked_at,status,created_at";
+  "id,order_number,group_id,group_number,group_item_index,group_item_count,group_total_amount,group_dp_amount,total_amount,dp_amount,nuansa,inisial,customer_name,customer_email,whatsapp,shipping_city,shipping_address,product_id,product_name,custom_request,recipient_name,sender_name,personal_message,recipient_whatsapp,foto_vault,vault_photos,vault_photobooth_theme,vault_photobooth_config,vault_letter_style,vault_moment,vault_moment_label,vault_opening_note,vault_skin,vault_hook_id,vault_secret_clue,audio_url,audio_durasi,vault_audio_message,video_url,video_addon,vault_submitted_at,vault_setup_token,vault_setup_expires_at,vault_locked_at,status,created_at";
 
 export interface PreOrderPage {
   orders: PreOrder[];
@@ -1935,6 +1993,38 @@ export async function updatePreOrderGroupStatus(groupId: string, status: string)
       updated_at: now,
       ...(status === "dp_verified" ? { dp_verified_at: now } : {}),
     },
+  });
+}
+
+export async function updatePreOrderEmail(
+  id: string,
+  email: string,
+  groupId?: string
+): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    throw new Error("Supabase belum dikonfigurasi");
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail) || cleanEmail.length > 160) {
+    throw new Error("Format alamat email tidak valid.");
+  }
+
+  const now = new Date().toISOString();
+  if (groupId) {
+    await adminRequest("PATCH", "/rest/v1/preorder_orders", {
+      query: `group_id=eq.${encodeURIComponent(groupId)}`,
+      body: { customer_email: cleanEmail, updated_at: now },
+    });
+    await adminRequest("PATCH", "/rest/v1/preorder_groups", {
+      query: `id=eq.${encodeURIComponent(groupId)}`,
+      body: { customer_email: cleanEmail, updated_at: now },
+    });
+    return;
+  }
+
+  await adminRequest("PATCH", "/rest/v1/preorder_orders", {
+    query: `id=eq.${encodeURIComponent(id)}`,
+    body: { customer_email: cleanEmail, updated_at: now },
   });
 }
 

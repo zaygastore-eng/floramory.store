@@ -12,8 +12,9 @@ import { checkDbRateLimit } from "../_shared/rate-limit.ts";
 //   - Rate limit in-memory + DB per IP.
 //   - Tidak pernah mengembalikan alamat lengkap, no. WA penuh,
 //     atau angka PIN Memory Vault.
-//   - Tautan /vault-setup hanya dikembalikan bila DP 50% sudah
-//     terverifikasi, vault belum dikunci, dan belum kedaluwarsa.
+//   - Tautan /vault-setup dikembalikan bila DP 50% sudah terverifikasi
+//     (termasuk setelah dikunci, agar pengirim tetap bisa membuka ulang
+//     untuk edit sebelum completed atau reset Kata Unik via OTP Email).
 // ============================================================
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -230,7 +231,7 @@ Deno.serve(async (req: Request) => {
         dp_verified_at: row.dp_verified_at || null,
         vault_locked: locked,
         vault_setup_url:
-          dpVerified && !locked && !expired && setupToken
+          dpVerified && setupToken && (locked || !expired)
             ? `/vault-setup?token=${encodeURIComponent(setupToken)}`
             : null,
       };

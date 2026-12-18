@@ -9,6 +9,7 @@ import {
   Download,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   MoreVertical,
   PanelLeftClose,
@@ -31,7 +32,6 @@ import {
   fetchWhatsAppNumber,
   hasSupabaseConfig,
   notifyDpConfirmed,
-  revealVaultPin,
   restoreProduct,
   signInAdmin,
   signOutAdmin,
@@ -39,6 +39,7 @@ import {
   touchAdminSession,
   updatePreOrderStatus,
   updatePreOrderGroupStatus,
+  updatePreOrderEmail,
   updateHeroConfig,
   updateProductCategories,
   updateWhatsAppNumber,
@@ -57,7 +58,6 @@ import { homeContent } from "@/content/homeContent";
 import { getVaultHook, getVaultMoment, getVaultSkin, vaultMomentLabel } from "@/lib/vaultDesign";
 import { FIXED_NUANSA_WARNA_OPTIONS, type FixedNuansaId } from "@/lib/reservation";
 import qrCardTemplateUrl from "@/assets/vault/qr-card-template.png";
-import pinCardTemplateUrl from "@/assets/vault/pin-card-template.png";
 
 const BASE_URL_KEY = "fm_base_url";
 const WA_KEY = "fm_wa";
@@ -126,7 +126,6 @@ interface FormState {
   audioDurasi: number;
   videoUrl: string;
   fotoVault: string;
-  vaultPin: string;
   isCatalog: boolean;
 }
 
@@ -160,7 +159,6 @@ const EMPTY: FormState = {
   audioDurasi: 0,
   videoUrl: "",
   fotoVault: "",
-  vaultPin: "",
   isCatalog: true,
 };
 
@@ -187,8 +185,6 @@ function productToForm(product: Product): FormState {
     audioDurasi: product.audio_durasi || 0,
     videoUrl: product.video_url || "",
     fotoVault: product.foto_vault || "",
-    // PIN tersimpan tidak pernah dikirim ke browser admin.
-    vaultPin: "",
     isCatalog: true,
   };
 }
@@ -237,52 +233,6 @@ async function buildQrStickerCanvas(qrCanvas: HTMLCanvasElement): Promise<HTMLCa
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(template, 0, 0, 1200, 1200);
   ctx.drawImage(qrCanvas, 80, 80, 1040, 1040);
-  return output;
-}
-
-async function buildPinCardCanvas(pin: string): Promise<HTMLCanvasElement> {
-  if (document.fonts?.load) {
-    try {
-      await document.fonts.load('700 64px "DM Sans"');
-      await document.fonts.ready;
-    } catch {
-      // Fallback ke font sistem bila webfont gagal dimuat.
-    }
-  }
-
-  const template = await loadTemplateImage(pinCardTemplateUrl);
-  const output = document.createElement("canvas");
-  output.width = 877;
-  output.height = 1216;
-  const ctx = output.getContext("2d");
-  if (!ctx) throw new Error("Canvas kartu PIN tidak tersedia.");
-
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(template, 0, 0, 877, 1216);
-
-  const formatted = `${pin.slice(0, 3)}  ·  ${pin.slice(3)}`;
-  const chars = Array.from(formatted);
-  const spacing = 20;
-  const centerX = 877 / 2;
-  const centerY = 695.5;
-
-  ctx.fillStyle = "#42161C";
-  ctx.font = '700 64px "DM Sans", Arial, sans-serif';
-  ctx.textBaseline = "alphabetic";
-
-  const widths = chars.map(char => ctx.measureText(char).width);
-  const totalWidth = widths.reduce((sum, width) => sum + width, 0) + spacing * (chars.length - 1);
-  const metrics = ctx.measureText("482917");
-  const glyphHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
-  const baseline = centerY + (metrics.actualBoundingBoxAscent - glyphHeight / 2);
-
-  let x = centerX - totalWidth / 2;
-  chars.forEach((char, index) => {
-    ctx.fillText(char, x, baseline);
-    x += widths[index] + spacing;
-  });
-
   return output;
 }
 
@@ -431,7 +381,6 @@ export default function Admin() {
   const activeOrderQrTarget = orderQrDownloadQueue[0] || null;
   const orderQrQueueLenRef = useRef(0);
   orderQrQueueLenRef.current = orderQrDownloadQueue.length;
-  const [downloadingPinId, setDownloadingPinId] = useState("");
   const [savingProduct, setSavingProduct] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingColorId, setUploadingColorId] = useState<string>("");
@@ -451,6 +400,9 @@ export default function Admin() {
   });
   const [orderSearch, setOrderSearch] = useState("");
   const [orderFilterStatus, setOrderFilterStatus] = useState<"all" | typeof ORDER_STATUSES[number]["value"]>("all");
+  const [editingEmailOrderId, setEditingEmailOrderId] = useState("");
+  const [editingEmailValue, setEditingEmailValue] = useState("");
+  const [savingEmailOrderId, setSavingEmailOrderId] = useState("");
   const [financialSearch, setFinancialSearch] = useState("");
   const [financialPeriod, setFinancialPeriod] = useState<"all" | "month" | "30days">("all");
   const [editingId, setEditingId] = useState("");
@@ -1291,11 +1243,11 @@ export default function Admin() {
     return {
       id,
       url: `${base}/produk?id=${encodeURIComponent(id)}`,
-      ready: Boolean(linkedProduct || order.vault_submitted_at || order.vault_pin_set),
+      ready: Boolean(linkedProduct || order.vault_submitted_at),
     };
   };
 
-  const buildOrderAssetFilename = (prefix: "QR" | "PIN", order: PreOrder, fallbackId: string) => {
+  const buildOrderAssetFilename = (prefix: "QR", order: PreOrder, fallbackId: string) => {
     const refCode = (order.order_number || fallbackId || "order").replace(/[^a-zA-Z0-9_-]/g, "");
     const itemTag = (order.group_item_count || 1) > 1 ? `-Karya-${order.group_item_index || 1}` : "";
     return `${prefix}-${refCode}${itemTag}.png`;
@@ -1342,24 +1294,34 @@ export default function Admin() {
     showToast(`Mengunduh ${targets.length} stiker QR secara berurutan…`, "success");
   };
 
-  const downloadOrderPin = async (order: PreOrder) => {
-    if (!order.id || !order.vault_pin_set) {
-      showToast("PIN belum tersedia untuk pesanan ini.", "alert");
+  const saveOrderEmail = async (order: PreOrder) => {
+    if (!order.id) return;
+    const cleanEmail = editingEmailValue.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      showToast("Format alamat email tidak valid.", "alert");
       return;
     }
-    setDownloadingPinId(order.id);
-    let pin = "";
+    setSavingEmailOrderId(order.id);
     try {
-      pin = await revealVaultPin(order.id, "print");
-      const card = await buildPinCardCanvas(pin);
-      triggerPngDownload(card, buildOrderAssetFilename("PIN", order, order.id.slice(0, 8)));
-      showToast("Kartu PIN diunduh. Aktivitas pencetakan dicatat.", "success");
+      await updatePreOrderEmail(order.id, cleanEmail, order.group_id);
+      setPreOrders(orders =>
+        orders.map(item =>
+          order.group_id
+            ? item.group_id === order.group_id
+              ? { ...item, customer_email: cleanEmail }
+              : item
+            : item.id === order.id
+              ? { ...item, customer_email: cleanEmail }
+              : item
+        )
+      );
+      setEditingEmailOrderId("");
+      setEditingEmailValue("");
+      showToast("Email pemulihan OTP pelanggan berhasil disimpan.", "success");
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Gagal mengunduh kartu PIN.", "alert");
+      showToast(error instanceof Error ? error.message : "Gagal menyimpan email pelanggan.", "alert");
     } finally {
-      // PIN hanya hidup di memori selama proses menggambar.
-      pin = "";
-      setDownloadingPinId("");
+      setSavingEmailOrderId("");
     }
   };
 
@@ -1367,6 +1329,7 @@ export default function Admin() {
     const columns = [
       "id",
       "customer_name",
+      "customer_email",
       "whatsapp",
       "shipping_city",
       "shipping_address",
@@ -1911,7 +1874,7 @@ export default function Admin() {
   );
 
   const vaultBadgeFor = (order: PreOrder) => {
-    const submitted = Boolean(order.vault_submitted_at || order.vault_pin_set);
+    const submitted = Boolean(order.vault_submitted_at);
     const photoCount =
       (Array.isArray(order.vault_photos) ? order.vault_photos.length : 0) ||
       (order.foto_vault ? 1 : 0);
@@ -2026,7 +1989,6 @@ export default function Admin() {
             orderQrDetails?.ready &&
             !/^https?:\/\/(localhost|127\.0\.0\.1)(?::\d+)?\//i.test(orderQrDetails.url)
           );
-          const canDownloadPin = Boolean(order.id && order.vault_pin_set);
 
           const groupMembers = order.group_id ? (groupMembersMap.get(order.group_id) || [order]) : [order];
           const isMultiGroup = Boolean(order.group_id && groupMembers.length > 1);
@@ -2040,7 +2002,7 @@ export default function Admin() {
               }).length
             : 0;
           const submittedGroupCount = isMultiGroup
-            ? groupMembers.filter(member => Boolean(member.vault_submitted_at || member.vault_pin_set)).length
+            ? groupMembers.filter(member => Boolean(member.vault_submitted_at)).length
             : 0;
 
           const buildGroupWaMessage = () => {
@@ -2141,6 +2103,60 @@ export default function Admin() {
                       </a>
                     ) : "Tidak tersedia"}
                   </span>
+                  <span className="admin-order-meta admin-order-email" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.35rem" }}>
+                    <Mail size={13} aria-hidden="true" />
+                    {editingEmailOrderId === order.id ? (
+                      <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: "0.3rem" }}>
+                        <input
+                          type="email"
+                          className="admin-form-input"
+                          style={{ padding: "0.22rem 0.45rem", fontSize: "0.78rem", minWidth: "185px" }}
+                          value={editingEmailValue}
+                          onChange={event => setEditingEmailValue(event.target.value)}
+                          placeholder="email@pelanggan.com"
+                          aria-label={`Email pemulihan OTP untuk ${customerName}`}
+                        />
+                        <button
+                          type="button"
+                          className="admin-outline-btn"
+                          style={{ padding: "0.2rem 0.5rem", fontSize: "0.74rem" }}
+                          disabled={savingEmailOrderId === order.id}
+                          onClick={() => void saveOrderEmail(order)}
+                        >
+                          {savingEmailOrderId === order.id ? "Menyimpan..." : "Simpan"}
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-outline-btn"
+                          style={{ padding: "0.2rem 0.5rem", fontSize: "0.74rem" }}
+                          disabled={savingEmailOrderId === order.id}
+                          onClick={() => {
+                            setEditingEmailOrderId("");
+                            setEditingEmailValue("");
+                          }}
+                        >
+                          Batal
+                        </button>
+                      </span>
+                    ) : (
+                      <>
+                        <span>{order.customer_email || "Email OTP belum terdaftar"}</span>
+                        {order.id && (
+                          <button
+                            type="button"
+                            className="admin-outline-btn"
+                            style={{ padding: "0.12rem 0.45rem", fontSize: "0.72rem" }}
+                            onClick={() => {
+                              setEditingEmailOrderId(order.id || "");
+                              setEditingEmailValue(order.customer_email || "");
+                            }}
+                          >
+                            {order.customer_email ? "Ubah" : "+ Isi Email OTP"}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </span>
                   <span className="admin-order-meta admin-order-product">
                     {order.product_name || order.product_id || "Produk belum dipilih"}
                   </span>
@@ -2202,9 +2218,9 @@ export default function Admin() {
                         </>
                       );
                     })()}
-                    {order.vault_pin_set && (
-                      <span className="admin-order-pin" title="Angka PIN sengaja disembunyikan. Gunakan Unduh PIN untuk kartu fisik.">
-                        PIN tersimpan <strong>••••••</strong>
+                    {order.vault_secret_clue && (
+                      <span className="admin-order-vault-summary">
+                        Clue Kata Unik: “{order.vault_secret_clue}”
                       </span>
                     )}
                   </div>
@@ -2257,16 +2273,6 @@ export default function Admin() {
                   onClick={() => startOrderQrDownload(order)}
                 >
                   <Download size={14} aria-hidden="true" /> Unduh QR
-                </button>
-                <button
-                  type="button"
-                  className="admin-order-sync-btn"
-                  disabled={!canDownloadPin || downloadingPinId === order.id}
-                  aria-label={`Unduh kartu PIN untuk pesanan ${order.order_number || order.id || customerName}`}
-                  onClick={() => void downloadOrderPin(order)}
-                >
-                  <Download size={14} aria-hidden="true" />
-                  {downloadingPinId === order.id ? "Mengunduh…" : "Unduh PIN"}
                 </button>
               </div>
             </div>

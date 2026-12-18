@@ -241,11 +241,22 @@ export default function OrderTracking() {
                       </p>
                     </div>
 
-                    <div>
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.55rem" }}>
                       {item.vault_locked ? (
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", fontWeight: 600, color: "#2f6b47" }}>
-                          <Lock size={14} /> Memory Vault sudah dikunci
-                        </span>
+                        <>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", fontWeight: 600, color: "#2f6b47" }}>
+                            <Lock size={14} /> Memory Vault terkunci
+                          </span>
+                          {item.vault_setup_url && (
+                            <Link
+                              href={item.vault_setup_url}
+                              className="reservation-secondary-btn"
+                              style={{ minHeight: "34px", padding: "0.35rem 0.85rem", fontSize: "0.74rem" }}
+                            >
+                              Kelola / Ubah (OTP Email) →
+                            </Link>
+                          )}
+                        </>
                       ) : item.vault_setup_url ? (
                         <Link
                           href={item.vault_setup_url}

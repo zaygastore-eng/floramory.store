@@ -13,7 +13,7 @@ const VAULT_FAQS = [
   },
   {
     q: "Bagaimana jika kado berisi foto atau pesan rahasia yang sangat intim?",
-    a: "Setiap karya A Chapter dilengkapi dengan sistem PIN Gosok Rahasia (Scratch-Off Physical PIN) pada kartu sertifikat. Penerima harus menggosok stiker perak fisik dan memasukkan 6-digit PIN untuk membuka konten pribadi seperti surat dan rekaman suara."
+    a: "Setiap karya A Chapter dilindungi oleh Kata Unik (maksimal 3 kata) beserta pertanyaan petunjuk pribadi yang hanya diketahui Anda dan penerima. Jika suatu saat lupa Kata Unik, pemulihan hanya dapat dilakukan melalui verifikasi OTP ke email pemesan."
   },
   {
     q: "Berapa lama memori digital (foto & audio) akan tersimpan?",
@@ -58,7 +58,7 @@ export default function SmartQrVault() {
               </p>
               <ul className="smart-vault-hero-points">
                 <li><span>01</span> Tanpa aplikasi tambahan</li>
-                <li><span>02</span> PIN 6 digit wajib</li>
+                <li><span>02</span> Kata Unik &amp; OTP Email</li>
                 <li><span>03</span> Tersimpan permanen</li>
               </ul>
               <div className="smart-vault-hero-actions">

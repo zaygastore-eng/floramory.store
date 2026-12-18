@@ -163,33 +163,6 @@
   gap: 0.75rem;
 }
 
-.vault-pin-inputs {
-  display: flex;
-  justify-content: center;
-  gap: 0.35rem;
-}
-
-.vault-pin-digit {
-  width: 2.45rem;
-  height: 3rem;
-  text-align: center;
-  font-family: var(--font-body);
-  font-size: 1.15rem;
-  font-weight: 700;
-  background: var(--chapter-ivory);
-  border: 1.5px solid rgba(35, 43, 56, 0.15);
-  border-radius: 6px;
-  color: var(--chapter-slate);
-  outline: none;
-  transition: border-color 150ms ease;
-}
-
-.vault-pin-digit:focus {
-  border-color: var(--chapter-burgundy);
-  box-shadow: 0 0 0 3px rgba(83, 27, 33, 0.08);
-  background: #FFFFFF;
-}
-
 .vault-pin-message {
   font-family: var(--font-body);
   font-size: 0.76rem;
@@ -2292,55 +2265,6 @@
   color: var(--chapter-taupe);
 }
 
-.vault-success-pin {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-  width: min(100%, 340px);
-  padding: 1.1rem 1.25rem;
-  margin-bottom: 1.5rem;
-  border: 1px dashed rgba(197, 168, 128, 0.8);
-  border-radius: 10px;
-  background: linear-gradient(145deg, #fffdf7, #f7f3e8);
-}
-
-.vault-success-pin-label {
-  font-family: var(--font-body);
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  color: var(--chapter-taupe);
-}
-
-.vault-success-pin-value {
-  font-family: var(--font-body);
-  font-size: 1.9rem;
-  letter-spacing: 0.28em;
-  color: var(--chapter-burgundy, #531B21);
-  padding-left: 0.28em;
-}
-
-.vault-success-pin-copy {
-  padding: 0.3rem 0.75rem;
-  border: 1px solid rgba(83, 27, 33, 0.22);
-  border-radius: 999px;
-  background: transparent;
-  font-family: var(--font-body);
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--chapter-burgundy, #531B21);
-  cursor: pointer;
-}
-
-.vault-success-pin-hint {
-  font-family: var(--font-body);
-  font-size: 0.68rem;
-  line-height: 1.5;
-  color: var(--chapter-taupe);
-  max-width: 30ch;
-}
-
 .vault-success-summary {
   display: flex;
   flex-wrap: wrap;
@@ -4206,43 +4130,6 @@
   margin-top: 0.8rem;
 }
 
-.vault-pin-input-row {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.vault-pin-input-row .vault-pin-config-input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.vault-pin-ghost-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid rgba(107, 31, 42, 0.2);
-  border-radius: 6px;
-  background: #FDFBF7;
-  color: #531B21;
-  font-family: var(--font-body);
-  font-size: 0.66rem;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.vault-pin-ghost-btn svg {
-  width: 14px;
-  height: 14px;
-}
-
-.vault-pin-ghost-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 .vault-pin-mismatch {
   margin: 0.5rem 0 0;
   font-family: var(--font-body);
@@ -4343,11 +4230,6 @@
   font-weight: 600;
   color: #531B21;
   text-align: right;
-}
-
-.vault-lock-pin {
-  font-family: "Cinzel", serif;
-  letter-spacing: 0.16em;
 }
 
 .vault-lock-actions {

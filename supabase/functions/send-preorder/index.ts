@@ -32,7 +32,15 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { checkDbRateLimit } from "../_shared/rate-limit.ts";
-import { emailLayout, escapeHtml, sendAdminEmail } from "../_shared/email.ts";
+import {
+  customerOrderConfirmationEmail,
+  emailLayout,
+  escapeHtml,
+  isValidEmail,
+  normalizeEmail,
+  sendAdminEmail,
+  sendCustomerEmail,
+} from "../_shared/email.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -76,6 +84,7 @@ const MAX_GROUP_UNITS = 80; // total karya fisik setelah qty diekspansi
 
 const MAX_LENGTH: Record<string, number> = {
   customer_name: 120,
+  customer_email: 160,
   whatsapp: 20,
   shipping_city: 100,
   shipping_address: 300,
@@ -233,6 +242,11 @@ function validatePayload(body: Record<string, unknown>, items: ItemInput[]): str
     errors.push("Nomor WhatsApp tidak valid. Gunakan format 08xx atau 62xx.");
   }
 
+  const customerEmail = normalizeEmail(getStr(body, "customer_email"));
+  if (!customerEmail || !isValidEmail(customerEmail)) {
+    errors.push("Alamat email aktif wajib diisi (digunakan untuk kode OTP pemulihan Memory Vault).");
+  }
+
   if (items.length === 0) {
     errors.push("Silakan pilih minimal satu karya.");
   }
@@ -346,6 +360,7 @@ Deno.serve(async (req: Request) => {
 
   const whatsapp = normalizeWhatsApp(getStr(body, "whatsapp"));
   const customerName = getStr(body, "customer_name").trim();
+  const customerEmail = normalizeEmail(getStr(body, "customer_email"));
   const shippingCity = getStr(body, "shipping_city").trim();
   const shippingAddress = getStr(body, "shipping_address").trim();
   const isVip = body.is_vip === true;
@@ -437,6 +452,7 @@ Deno.serve(async (req: Request) => {
     .insert({
       group_number: groupNumber,
       customer_name: customerName,
+      customer_email: customerEmail,
       whatsapp,
       is_vip: isVip,
       total_amount: totalAmount,
@@ -469,6 +485,7 @@ Deno.serve(async (req: Request) => {
       unitIndex += 1;
       orderRows.push({
         customer_name: customerName,
+        customer_email: customerEmail,
         whatsapp,
         shipping_city: shippingCity,
         shipping_address: shippingAddress,
@@ -570,20 +587,35 @@ Deno.serve(async (req: Request) => {
     })
     .join("\n");
 
-  await sendAdminEmail(
-    `Permintaan reservasi grup #${groupNumber} — ${totalUnits} karya`,
-    emailLayout("Permintaan reservasi baru masuk", [
-      ["Nomor Grup", escapeHtml(groupNumber)],
-      ["Pelanggan", escapeHtml(customerName)],
-      ["WhatsApp", `<a href="https://wa.me/${escapeHtml(whatsapp)}">${escapeHtml(whatsapp)}</a>`],
-      ["Kota", escapeHtml(shippingCity || "-")],
-      ["Alamat", escapeHtml(shippingAddress || "-")],
-      ["Jumlah Karya", escapeHtml(String(totalUnits))],
-      ["Rincian", escapeHtml(itemLines).replace(/\n/g, "<br />")],
-      ["Total", `Rp ${totalAmount.toLocaleString("id-ID")}`],
-      ["DP 50% manual", `Rp ${dpAmount.toLocaleString("id-ID")}`],
-    ], "Status masih new. Hubungi pelanggan via WhatsApp untuk mengonfirmasi ketersediaan, ongkir, dan instruksi pembayaran DP 50% secara manual.")
-  );
+  await Promise.all([
+    sendAdminEmail(
+      `Permintaan reservasi grup #${groupNumber} — ${totalUnits} karya`,
+      emailLayout("Permintaan reservasi baru masuk", [
+        ["Nomor Grup", escapeHtml(groupNumber)],
+        ["Pelanggan", escapeHtml(customerName)],
+        ["Email", escapeHtml(customerEmail)],
+        ["WhatsApp", `<a href="https://wa.me/${escapeHtml(whatsapp)}">${escapeHtml(whatsapp)}</a>`],
+        ["Kota", escapeHtml(shippingCity || "-")],
+        ["Alamat", escapeHtml(shippingAddress || "-")],
+        ["Jumlah Karya", escapeHtml(String(totalUnits))],
+        ["Rincian", escapeHtml(itemLines).replace(/\n/g, "<br />")],
+        ["Total", `Rp ${totalAmount.toLocaleString("id-ID")}`],
+        ["DP 50% manual", `Rp ${dpAmount.toLocaleString("id-ID")}`],
+      ], "Status masih new. Hubungi pelanggan via WhatsApp untuk mengonfirmasi ketersediaan, ongkir, dan instruksi pembayaran DP 50% secara manual.")
+    ),
+    sendCustomerEmail(
+      customerEmail,
+      `Pre-Order A Chapter Tercatat (#${groupNumber})`,
+      customerOrderConfirmationEmail({
+        customerName,
+        groupNumber,
+        itemLines: itemLines.split("\n"),
+        totalAmount,
+        dpAmount,
+        trackingUrl: `https://www.achapter.my.id/cek-pesanan?no=${encodeURIComponent(groupNumber)}`,
+      })
+    ),
+  ]);
 
   console.log(
     "[PREORDER_GROUP_CREATED] Reservation " +

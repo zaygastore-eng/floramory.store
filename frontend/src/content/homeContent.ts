@@ -302,10 +302,10 @@ export const homeContent = {
           "Token URL acak unik 128-bit yang tidak diindeks oleh mesin pencari Google (No-Index header).",
       },
       {
-        id: "mandatory-pin",
-        title: "PIN 6 Digit Wajib",
+        id: "mandatory-passphrase",
+        title: "Kata Unik & OTP Email",
         detail:
-          "Setiap brankas dikunci PIN 6 digit yang dicetak di kartu fisik dalam boks. PIN tidak dapat diubah setelah brankas dikunci; atelier hanya dapat mencetak ulang PIN yang sama.",
+          "Setiap brankas dijaga oleh Kata Unik & pertanyaan petunjuk pribadi. Jika lupa atau ingin mengedit sebelum pesanan selesai, pemulihan aman melalui OTP Email pemesan.",
       },
       {
         id: "lifetime-hosting",
@@ -329,15 +329,15 @@ export const homeContent = {
       },
       {
         step: 2,
-        title: "Penanaman Micro-Chip Permanen",
+        title: "Penyematan Smart-QR Permanen",
         description:
-          "Atelier kami mencetak micro-QR tahan air dan menanamkannya secara presisi pada dudukan kristal resin karya botani pilihan Anda.",
+          "Atelier kami mencetak Smart-QR tahan air dan menyematkannya secara presisi pada karya botani pilihan Anda.",
       },
       {
         step: 3,
-        title: "Kamera HP & Kenangan Terbuka",
+        title: "Pindai QR & Kenangan Terbuka",
         description:
-          "Penerima kado mendekatkan kamera ponsel ke chip fisik, dan brankas kenangan digital seketika terbuka di browser mereka.",
+          "Penerima kado memindai Smart-QR dengan kamera ponsel dan memasukkan Kata Unik untuk membuka brankas kenangan digital langsung di browser.",
       },
     ],
   },

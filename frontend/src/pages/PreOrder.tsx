@@ -41,6 +41,7 @@ interface SuccessState {
 }
 
 const WA_PATTERN = /^(?:08\d{8,11}|628\d{8,11})$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function PreOrder() {
   const search = useSearch();
@@ -54,6 +55,7 @@ export default function PreOrder() {
   const [success, setSuccess] = useState<SuccessState | null>(null);
   const [buyer, setBuyer] = useState({
     nama: "",
+    email: "",
     wa: "",
     city: "",
     address: "",
@@ -154,8 +156,14 @@ export default function PreOrder() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!buyer.nama.trim() || !buyer.wa.trim()) {
-      showToast("Isi nama lengkap dan nomor WhatsApp pemesan.");
+    if (!buyer.nama.trim() || !buyer.wa.trim() || !buyer.email.trim()) {
+      showToast("Isi nama lengkap, alamat email, dan nomor WhatsApp pemesan.");
+      return;
+    }
+
+    const cleanEmail = buyer.email.trim().toLowerCase();
+    if (!EMAIL_PATTERN.test(cleanEmail) || cleanEmail.length > 160) {
+      showToast("Format alamat email tidak valid. Periksa kembali email Anda.");
       return;
     }
 
@@ -190,6 +198,7 @@ export default function PreOrder() {
       const result = await createGroupPreOrder(
         {
           customer_name: buyer.nama.trim(),
+          customer_email: cleanEmail,
           whatsapp: normalizeWhatsApp(buyer.wa),
           is_vip: buyer.isVip,
           shipping_city: buyer.city.trim(),
@@ -242,7 +251,7 @@ export default function PreOrder() {
       });
       clearReservationDraft();
       setItems([]);
-      setBuyer({ nama: "", wa: "", city: "", address: "", website: "", isVip: false });
+      setBuyer({ nama: "", email: "", wa: "", city: "", address: "", website: "", isVip: false });
       showToast("Pre-order berhasil dikirim.");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {
@@ -643,6 +652,26 @@ export default function PreOrder() {
                         placeholder="08xx-xxxx-xxxx"
                       />
                       <span className="reservation-hint">Gunakan nomor aktif (08xx / 62xx).</span>
+                    </label>
+
+                    <label className="reservation-field">
+                      <span>Alamat Email *</span>
+                      <input
+                        className="reservation-input"
+                        type="email"
+                        inputMode="email"
+                        maxLength={160}
+                        autoComplete="email"
+                        required
+                        value={buyer.email}
+                        onChange={event =>
+                          setBuyer(current => ({ ...current, email: event.target.value }))
+                        }
+                        placeholder="nama@email.com"
+                      />
+                      <span className="reservation-hint">
+                        Wajib diisi untuk menerima kode OTP jika lupa Kata Unik atau ingin mengubah isi Memory Vault.
+                      </span>
                     </label>
 
                     <div className="reservation-shipping">
