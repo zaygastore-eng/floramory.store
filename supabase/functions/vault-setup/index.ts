@@ -1,5 +1,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { checkDbRateLimit } from "../_shared/rate-limit.ts";
+import { getClientIp } from "../_shared/ip.ts";
+import { generateSixDigitOtp as generateEmailOtpCode, safeEqual, toHex } from "../_shared/crypto.ts";
 import {
   emailLayout,
   escapeHtml,
@@ -274,17 +276,6 @@ function json(req: Request, data: unknown, status = 200): Response {
   });
 }
 
-function getClientIp(req: Request): string {
-  const real = req.headers.get("x-real-ip");
-  if (real) return real.replace(/^::ffff:/, "");
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim() || "";
-    if (first) return first.replace(/^::ffff:/, "");
-  }
-  return "unknown";
-}
-
 function isIpRateLimited(ip: string): boolean {
   const now = Date.now();
   const events = (ipLimiters.get(ip) || []).filter((t) => now - t < IP_WINDOW_MS);
@@ -301,12 +292,6 @@ function cleanText(value: unknown, maxLength: number): string {
   return String(value || "").trim().slice(0, maxLength);
 }
 
-function generateEmailOtpCode(): string {
-  const buffer = new Uint32Array(1);
-  crypto.getRandomValues(buffer);
-  return String(100_000 + (buffer[0] % 900_000));
-}
-
 function isLocked(order: Record<string, unknown>): boolean {
   return Boolean(order.vault_locked_at);
 }
@@ -319,19 +304,6 @@ function isDpVerified(order: Record<string, unknown>): boolean {
 function canEditVaultContent(order: Record<string, unknown>): boolean {
   const status = String(order.status || "").trim().toLowerCase();
   return EDITABLE_VAULT_STATUSES.has(status);
-}
-
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes)
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function safeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }
 
 async function hashEmailOtp(orderId: string, code: string): Promise<string> {

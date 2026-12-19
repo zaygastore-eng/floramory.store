@@ -28,10 +28,12 @@ pnpm build              # build frontend -> frontend/dist
 pnpm serve              # preview hasil build
 ```
 
-Frontend memanggil Supabase untuk baca data (REST via anon key) di
-`frontend/src/lib/api.ts`. Dua jalur yang SARAT aturan keamanan melewati
-Supabase Edge Function (lihat "Edge Function" di bawah) dengan prefix
-same-origin `/api` (Vercel rewrite di production / Vite proxy saat dev):
+Frontend memanggil Supabase untuk baca data (REST via anon key) melalui modul
+terpisah di `frontend/src/lib/api/` (`types.ts`, `client.ts`, `settings.ts`,
+`products.ts`, `preorder.ts`, `vault.ts`) dengan barrel `frontend/src/lib/api.ts`.
+Semua jalur sensitif melewati Supabase Edge Functions (dengan helper bersama di
+`supabase/functions/_shared/{email,rate-limit,ip,crypto}.ts`) via prefix
+same-origin `/api`:
 
 - **send-preorder** — pengiriman pre-order (anti-spam: rate limit, honeypot,
   validasi server). Jalur insert langsung ke `preorder_orders` sudah DITUTUP
@@ -351,7 +353,7 @@ Alur kerja:
 2. Kelola produk yang tampil di toko dari menu **Produk → Etalase Toko**.
 3. Kelola transaksi dan Memory Vault dari menu **Pesanan**.
 4. Pada pesanan, klik **Cetak QR** untuk mencetak stiker QR 20 × 20 mm dengan teks “A CHAPTER · SCAN ME”.
-5. Klik **Cetak PIN** jika PIN 6 digit tersedia. Kartu dicetak satu sisi ukuran 6,5 × 9 cm sesuai desain instruksi gosok; tempelkan stiker gosok perak 40 × 15 mm di area yang disediakan sebelum kartu diberikan.
+5. Memory Vault diamankan menggunakan **Kata Unik** (disetel pelanggan saat setup) dan pemulihan/edit melalui **OTP Email** (Resend `notify@achapter.my.id`). Tidak ada lagi sistem kartu gosok PIN 6 digit.
 
 ## QR Produk
 
@@ -363,7 +365,6 @@ https://www.achapter.my.id/produk?id=ID_PRODUK
 
 QR fisik dicetak dari aksi pada pesanan, bukan dari daftar produk etalase.
 Panel admin menonaktifkan aksi cetak QR jika URL mengarah ke localhost.
-Pastikan stiker gosok sudah menutupi area PIN pada kartu sebelum kartu diberikan.
 
 ## Foto Produk & QR (Storage)
 
@@ -417,17 +418,18 @@ tersedia fungsi serverless Vercel `api/produk.ts`:
 
 ## Keamanan vault (ringkas)
 
-- Isi Memory Vault (surat, foto, audio, video, nama penerima) **tidak lagi
-  dapat dibaca anon** lewat PostgREST. Hanya Edge Function `vault-otp` yang
-  mengembalikannya setelah PIN valid.
-- PIN tidak disimpan sebagai plaintext. Nilai kartu fisik dienkripsi
-  (`vault_pin_encrypted`) dengan kunci di Supabase Vault, sementara verifikasi
-  memakai hash (`products.vault_pin_hash`). Admin tidak melihat angka PIN di
-  dashboard; tombol **Unduh PIN** memanggil RPC yang diaudit dan langsung
-  menggambar kartu PNG.
-- Link `/vault-setup` memakai token acak (`vault_setup_token`), kedaluwarsa
-  30 hari, dan terkunci setelah penyimpanan pertama.
-- Setelah 5 percobaan PIN salah, brankas terkunci 15 menit.
+- Isi Memory Vault (surat, foto, audio, video, nama penerima) **tidak dapat dibaca
+  anon** lewat PostgREST. Hanya Edge Function `vault-otp` yang mengembalikannya
+  setelah **Kata Unik** valid.
+- Kata Unik disimpan sebagai hash SHA-256 (`normalized_word:product_id`) — tidak
+  pernah plaintext.
+- Jika pelanggan lupa Kata Unik atau ingin mengubah isi Vault yang sudah terkunci
+  (**hanya sebelum status `completed`**), sistem mengirim **OTP 6 digit ke email
+  pemesan** (`customer_email`) lewat Resend (`notify@achapter.my.id`).
+- Reset Kata Unik via OTP email tetap bisa dilakukan kapan saja (bahkan setelah
+  pesanan `completed`).
+- Link `/vault-setup` memakai token acak (`vault_setup_token`), kedaluwarsa 30 hari.
+- Setelah 5 percobaan Kata Unik / OTP salah, verifikasi terkunci sementara (15 menit).
 
 ## Backup, deploy, dan monitoring
 

@@ -32,6 +32,7 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { checkDbRateLimit } from "../_shared/rate-limit.ts";
+import { getClientIp } from "../_shared/ip.ts";
 import {
   customerOrderConfirmationEmail,
   emailLayout,
@@ -119,17 +120,6 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
   });
-}
-
-function getClientIp(req: Request): string {
-  const real = req.headers.get("x-real-ip");
-  if (real) return real.replace(/^::ffff:/, "");
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim() || "";
-    if (first) return first.replace(/^::ffff:/, "");
-  }
-  return "unknown";
 }
 
 function isIpRateLimited(ip: string): boolean {

@@ -1,5 +1,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { checkDbRateLimit } from "../_shared/rate-limit.ts";
+import { getClientIp } from "../_shared/ip.ts";
+import { safeEqual } from "../_shared/crypto.ts";
 
 // ============================================================
 // A Chapter — Edge Function: order-status
@@ -69,17 +71,6 @@ function json(req: Request, data: unknown, status = 200): Response {
   });
 }
 
-function getClientIp(req: Request): string {
-  const real = req.headers.get("x-real-ip");
-  if (real) return real.replace(/^::ffff:/, "");
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim() || "";
-    if (first) return first.replace(/^::ffff:/, "");
-  }
-  return "unknown";
-}
-
 function isIpRateLimited(ip: string): boolean {
   const now = Date.now();
   const events = (ipLimiters.get(ip) || []).filter((t) => now - t < IP_WINDOW_MS);
@@ -90,13 +81,6 @@ function isIpRateLimited(ip: string): boolean {
   events.push(now);
   ipLimiters.set(ip, events);
   return false;
-}
-
-function safeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }
 
 function normalizePhoneDigits(raw: unknown): string {

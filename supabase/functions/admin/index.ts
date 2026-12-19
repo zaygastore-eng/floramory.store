@@ -40,6 +40,8 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { checkDbRateLimit } from "../_shared/rate-limit.ts";
+import { getClientIp } from "../_shared/ip.ts";
+import { safeEqual } from "../_shared/crypto.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -147,17 +149,6 @@ function json(
   return new Response(JSON.stringify(data), { status, headers });
 }
 
-function getClientIp(req: Request): string {
-  const real = req.headers.get("x-real-ip");
-  if (real) return real.replace(/^::ffff:/, "");
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim() || "";
-    if (first) return first.replace(/^::ffff:/, "");
-  }
-  return "unknown";
-}
-
 function isLoginRateLimited(ip: string): boolean {
   const now = Date.now();
   const events = (loginLimiter.get(ip) || []).filter((t) => now - t < LOGIN_WINDOW_MS);
@@ -240,15 +231,6 @@ function idleExpired(cookies: Record<string, string>, now = Date.now()): boolean
   if (!Number.isFinite(last) || last <= 0) return true;
   if (last > now + 60_000) return true; // timestamp dari masa depan = aneh
   return now - last > IDLE_TTL * 1000;
-}
-
-function safeEqual(a: string, b: string): boolean {
-  const ba = new TextEncoder().encode(a);
-  const bb = new TextEncoder().encode(b);
-  if (ba.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ba.length; i++) diff |= ba[i] ^ bb[i];
-  return diff === 0;
 }
 
 async function authUser(accessToken: string): Promise<{ ok: boolean }> {
