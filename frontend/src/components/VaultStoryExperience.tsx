@@ -936,11 +936,24 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
                       onClick={handleActivateVideo}
                       aria-label="Ketuk untuk memutar video kenangan"
                     >
-                      <img
-                        src={collagePhotos[0] || "/landing/polaroid-3.webp"}
-                        alt="Sampul video kenangan"
-                        className="vsx-video-poster-img"
-                      />
+                      {videoMedia.url &&
+                      videoMedia.type !== "youtube" &&
+                      videoMedia.type !== "google_drive" ? (
+                        <video
+                          src={videoMedia.url.includes("#") ? videoMedia.url : `${videoMedia.url}#t=0.5`}
+                          preload="metadata"
+                          muted
+                          playsInline
+                          aria-hidden="true"
+                          className="vsx-video-poster-img"
+                        />
+                      ) : (
+                        <img
+                          src={demoVideoPoster || collagePhotos[0] || "/landing/polaroid-3.webp"}
+                          alt="Sampul video kenangan"
+                          className="vsx-video-poster-img"
+                        />
+                      )}
                       <span className="vsx-video-scrim" aria-hidden="true" />
                       <span className="vsx-video-pill">VIDEO MEMOIR</span>
                       <span className="vsx-video-play-circle">
