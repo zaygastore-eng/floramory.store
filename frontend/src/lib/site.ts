@@ -1,9 +1,9 @@
-export const BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, "");
+const BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, "");
 export const PRODUCTION_SITE_URL = String(
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://www.achapter.my.id"
 ).replace(/\/+$/, "");
 
-export function assetUrl(path: string): string {
+function assetUrl(path: string): string {
   const clean = path.startsWith("/") ? path : `/${path}`;
   return `${BASE_PATH}${clean}`;
 }

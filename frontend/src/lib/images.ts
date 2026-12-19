@@ -7,7 +7,7 @@ export function isSupabaseStorageUrl(url: string): boolean {
   return STORAGE_PUBLIC_PATTERN.test(url);
 }
 
-export const IMAGE_URL_MAX_LENGTH = 2048;
+const IMAGE_URL_MAX_LENGTH = 2048;
 
 // Validasi URL gambar yang diketik admin secara manual (kolom URL
 // foto). Mengembalikan pesan error, atau null jika valid/opsional.

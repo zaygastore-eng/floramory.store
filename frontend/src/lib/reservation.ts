@@ -73,7 +73,7 @@ function createUid(): string {
   return `item-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-export function isNuansaId(value: unknown): value is NuansaId {
+function isNuansaId(value: unknown): value is NuansaId {
   return NUANSA_WARNA_OPTIONS.some(option => option.id === value);
 }
 

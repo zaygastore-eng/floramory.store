@@ -224,7 +224,7 @@ export function getPhotoboothFilterCss(filterId: PhotoboothFilterId): string {
   return PHOTOBOOTH_FILTERS.find((f) => f.id === filterId)?.css || "none";
 }
 
-export function isLightHexColor(hex: string): boolean {
+function isLightHexColor(hex: string): boolean {
   if (!HEX_COLOR_RE.test(hex)) return true;
   const r = parseInt(hex.slice(1, 3), 16) / 255;
   const g = parseInt(hex.slice(3, 5), 16) / 255;
@@ -409,7 +409,7 @@ export function normalizeLetterStyle(value: unknown): VaultLetterStyle {
   };
 }
 
-export function letterFontStack(font: LetterFontId): string {
+function letterFontStack(font: LetterFontId): string {
   return LETTER_FONT_OPTIONS.find((option) => option.id === font)?.stack || LETTER_FONT_OPTIONS[0].stack;
 }
 
@@ -417,7 +417,7 @@ export function letterFontStack(font: LetterFontId): string {
  * Ukuran teks surat. `board` dipakai di kanvas perkamen besar pada
  * konsol pengirim, `compact` untuk layar penerima di ponsel.
  */
-export function letterFontSize(size: LetterSizeId, mode: "board" | "compact" = "board"): string {
+function letterFontSize(size: LetterSizeId, mode: "board" | "compact" = "board"): string {
   if (mode === "compact") {
     return {
       sm: "clamp(0.85rem, 3.4vw, 0.98rem)",
@@ -634,7 +634,7 @@ export function resolveVaultCelebration(product: {
 
 /* ── DP 50% gate ── */
 
-export const DP_ORDER_STATUS_LABEL: Record<string, string> = {
+const DP_ORDER_STATUS_LABEL: Record<string, string> = {
   waiting_dp: "Menunggu pembayaran DP manual",
   new: "Menunggu konfirmasi atelier",
   dp_verified: "DP manual terverifikasi",
