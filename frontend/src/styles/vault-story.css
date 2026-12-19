@@ -1207,6 +1207,14 @@
   cursor: pointer;
 }
 
+.vsx-video-cover-btn.is-landscape {
+  width: min(100%, 540px);
+}
+
+.vsx-video-cover-btn.is-portrait {
+  width: min(100%, 320px);
+}
+
 .vsx-mode-demo .vsx-video-poster-box {
   width: min(100%, 230px);
 }
@@ -1322,6 +1330,16 @@
   border-radius: 14px;
   border: 1.5px solid var(--vsx-card-border);
   background: #0E090A;
+}
+
+.vsx-video-player.is-portrait {
+  width: min(100%, 320px);
+  max-height: 75vh;
+}
+
+.vsx-video-player.is-landscape {
+  width: min(100%, 540px);
+  height: auto;
 }
 
 .vsx-video-caption {

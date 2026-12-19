@@ -157,7 +157,23 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
 
     // Video hanya jalan saat diklik manual
     const [videoActivated, setVideoActivated] = useState(false);
+    const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
     const [demoVideoPlaying, setDemoVideoPlaying] = useState(false);
+    const videoAspectRatio =
+      videoSize && videoSize.width > 0 && videoSize.height > 0
+        ? `${videoSize.width} / ${videoSize.height}`
+        : null;
+    const isLandscapeVideo = videoSize ? videoSize.width > videoSize.height : null;
+    const handleVideoMetadata = (event: { currentTarget: HTMLVideoElement }) => {
+      const { videoWidth, videoHeight } = event.currentTarget;
+      if (videoWidth > 0 && videoHeight > 0) {
+        setVideoSize((prev) =>
+          prev && prev.width === videoWidth && prev.height === videoHeight
+            ? prev
+            : { width: videoWidth, height: videoHeight }
+        );
+      }
+    };
     const [demoVideoMuted, setDemoVideoMuted] = useState(true);
     const videoElRef = useRef<HTMLVideoElement | null>(null);
 
@@ -932,7 +948,14 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
                   ) : !videoActivated ? (
                     <button
                       type="button"
-                      className="vsx-video-cover-btn"
+                      className={`vsx-video-cover-btn${
+                        isLandscapeVideo === true
+                          ? " is-landscape"
+                          : isLandscapeVideo === false
+                            ? " is-portrait"
+                            : ""
+                      }`}
+                      style={videoAspectRatio ? { aspectRatio: videoAspectRatio } : undefined}
                       onClick={handleActivateVideo}
                       aria-label="Ketuk untuk memutar video kenangan"
                     >
@@ -946,6 +969,7 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
                           playsInline
                           aria-hidden="true"
                           className="vsx-video-poster-img"
+                          onLoadedMetadata={handleVideoMetadata}
                         />
                       ) : (
                         <img
@@ -982,7 +1006,15 @@ const VaultStoryExperience = forwardRef<VaultStoryHandle, VaultStoryExperiencePr
                       controls
                       playsInline
                       src={videoMedia.url}
-                      className="vsx-video-player"
+                      className={`vsx-video-player${
+                        isLandscapeVideo === true
+                          ? " is-landscape"
+                          : isLandscapeVideo === false
+                            ? " is-portrait"
+                            : ""
+                      }`}
+                      style={videoAspectRatio ? { aspectRatio: videoAspectRatio } : undefined}
+                      onLoadedMetadata={handleVideoMetadata}
                       onPlay={pauseAudioNow}
                     >
                       Browser tidak mendukung pemutaran video.
