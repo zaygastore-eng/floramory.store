@@ -389,6 +389,7 @@ export default function Admin() {
     setLoadingOrders(true);
     try {
       const orders: PreOrder[] = [];
+      const seenIds = new Set<string>();
       let offset = 0;
       let hasMore = true;
       while (hasMore) {
@@ -396,13 +397,18 @@ export default function Admin() {
         if (page.orders.length === 0 && page.hasMore) {
           throw new Error("Gagal memuat seluruh data pre-order untuk laporan.");
         }
-        orders.push(...page.orders);
-        offset += page.orders.length;
+        for (const item of page.orders) {
+          if (item.id && !seenIds.has(item.id)) {
+            seenIds.add(item.id);
+            orders.push(item);
+          }
+        }
+        offset += Math.min(page.orders.length, 25);
         hasMore = page.hasMore;
       }
       const counts = await fetchPreOrderStatusCounts();
       setPreOrders(orders);
-      setPreOrderOffset(orders.length);
+      setPreOrderOffset(offset);
       setHasMorePreOrders(false);
       setOperationalCounts(counts);
     } catch (error) {
@@ -416,8 +422,18 @@ export default function Admin() {
     setLoadingOrders(true);
     try {
       const page = await fetchPreOrders(preOrderOffset);
-      setPreOrders(prev => [...prev, ...page.orders]);
-      setPreOrderOffset(preOrderOffset + page.orders.length);
+      setPreOrders(prev => {
+        const seenIds = new Set(prev.map(item => item.id));
+        const next = [...prev];
+        for (const item of page.orders) {
+          if (item.id && !seenIds.has(item.id)) {
+            seenIds.add(item.id);
+            next.push(item);
+          }
+        }
+        return next;
+      });
+      setPreOrderOffset(preOrderOffset + Math.min(page.orders.length, 25));
       setHasMorePreOrders(page.hasMore);
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Gagal memuat pre-order lainnya");
@@ -814,13 +830,16 @@ export default function Admin() {
     const previousStatus = getOrderStatus(order.status);
     const nextStatus = getOrderStatus(status);
     try {
-      // Satu grup = satu pre-order. Semua perubahan status grup harus
-      // meng-cascade ke seluruh karya, bukan hanya item yang dipilih.
-      if (order.group_id) {
+      // Jika admin membatalkan 1 karya di dalam grup, hanya karya itu yang dibatalkan
+      // agar admin bisa membatalkan sebagian item tanpa menghancurkan seluruh grup.
+      // Untuk status lain, cascade ke seluruh karya yang MASIH AKTIF (tidak cancelled).
+      if (order.group_id && nextStatus !== "cancelled") {
         await updatePreOrderGroupStatus(order.group_id, status);
         setPreOrders(orders =>
           orders.map(item =>
-            item.group_id === order.group_id ? { ...item, status } : item
+            item.group_id === order.group_id && getOrderStatus(item.status) !== "cancelled"
+              ? { ...item, status }
+              : item
           )
         );
         const counts = await fetchPreOrderStatusCounts();
@@ -830,11 +849,12 @@ export default function Admin() {
           void notifyDpConfirmed(order.id).catch(error => {
             console.warn("[DP_NOTIFICATION_AUDIT_ERROR]", error);
           });
-          const itemCount =
-            order.group_item_count ||
-            preOrders.filter(item => item.group_id === order.group_id).length;
+          const activeCount = preOrders.filter(
+            item => item.group_id === order.group_id && getOrderStatus(item.status) !== "cancelled"
+          ).length;
+          const itemCount = activeCount || order.group_item_count || 1;
           showToast(
-            `DP grup ${order.group_number || order.group_id} dikonfirmasi untuk ${itemCount} karya.`,
+            `DP grup ${order.group_number || order.group_id} dikonfirmasi untuk ${itemCount} karya aktif.`,
             "success"
           );
           return;
@@ -848,6 +868,12 @@ export default function Admin() {
 
       await updatePreOrderStatus(order.id, status);
       setPreOrders(orders => orders.map(item => item.id === order.id ? { ...item, status } : item));
+      if (order.group_id && nextStatus === "cancelled") {
+        const counts = await fetchPreOrderStatusCounts();
+        setOperationalCounts(counts);
+        showToast("Karya ini dibatalkan. Karya lain dalam grup tetap aktif.", "success");
+        return;
+      }
       if (previousStatus !== nextStatus) {
         const prevBucket: keyof PreOrderStatusCounts =
           previousStatus === "in_production" ? "dp_verified" : previousStatus;
@@ -1156,16 +1182,24 @@ export default function Admin() {
     .map(order => {
       const product = managedProducts.find(item => item.id === order.product_id)
         || managedProducts.find(item => item.nama_produk.toLowerCase() === order.product_name.toLowerCase());
-      const amount = product ? parsePrice(product.harga) : 0;
+      // Prioritaskan snapshot harga asli dari transaksi (mencakup add-on Video Vault +Rp 10.000
+      // dan tidak berubah jika harga katalog diedit di kemudian hari).
+      const snapshotTotal = Number(order.total_amount) || 0;
+      const amount = snapshotTotal > 0 ? snapshotTotal : (product ? parsePrice(product.harga) : 0);
+      const snapshotDp = Number(order.dp_amount) || 0;
       const normalizedStatus = (order.status || "").toLowerCase();
       const isFullySettled = ["paid", "completed"].includes(normalizedStatus);
-      const receivedAmount = isFullySettled ? amount : amount * 0.5;
+      const receivedAmount = isFullySettled
+        ? amount
+        : snapshotDp > 0
+          ? snapshotDp
+          : Math.ceil(amount * 0.5);
       return {
         order,
         product,
         amount,
         receivedAmount,
-        remainingBalance: amount - receivedAmount,
+        remainingBalance: Math.max(0, amount - receivedAmount),
         isFullySettled,
       };
     }), [managedProducts, preOrders]);
@@ -1730,7 +1764,9 @@ export default function Admin() {
             : 0;
 
           const buildGroupWaMessage = () => {
-            const lines = groupMembers.map((member, idx) => {
+            const activeMembers = groupMembers.filter(member => getOrderStatus(member.status) !== "cancelled");
+            const targets = activeMembers.length > 0 ? activeMembers : groupMembers;
+            const lines = targets.map((member, idx) => {
               const memberToken = member.vault_setup_token || member.id || "";
               const memberUrl = `${activeBaseUrl}/vault-setup?token=${encodeURIComponent(memberToken)}`;
               const detail = [member.nuansa, member.inisial ? `Inisial ${member.inisial}` : ""].filter(Boolean).join(" · ");
@@ -1739,7 +1775,7 @@ export default function Admin() {
                 : member.product_name || "Karya A Chapter";
               return `Karya ${member.group_item_index || idx + 1} — ${title}\n${memberUrl}`;
             });
-            return `Halo ${customerName}, DP manual untuk pesanan ${order.group_number || order.order_number || order.id} (${groupMembers.length} karya) sudah dikonfirmasi.\n\nSetiap karya mendapatkan 1 QR Memory Vault terpisah. Berikut link rahasia Memory Vault untuk masing-masing karya:\n\n${lines.join("\n\n")}`;
+            return `Halo ${customerName}, DP manual untuk pesanan ${order.group_number || order.order_number || order.id} (${targets.length} karya) sudah dikonfirmasi.\n\nSetiap karya mendapatkan 1 QR Memory Vault terpisah. Berikut link rahasia Memory Vault untuk masing-masing karya:\n\n${lines.join("\n\n")}`;
           };
 
           const singleWaText = isMultiGroup

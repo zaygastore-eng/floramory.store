@@ -139,9 +139,9 @@ export function FinancialReportTab({
                     </td>
                     <td>{order.customer_name || "Tanpa nama"}</td>
                     <td>{product?.nama_produk || order.product_name || order.product_id || "Produk tidak ditemukan"}</td>
-                    <td>{product ? formatCurrency(amount) : "Harga tidak tersedia"}</td>
-                    <td>{product ? formatCurrency(receivedAmount) : "Harga tidak tersedia"}</td>
-                    <td>{product ? formatCurrency(remainingBalance) : "Harga tidak tersedia"}</td>
+                    <td>{amount > 0 ? formatCurrency(amount) : "Harga tidak tersedia"}</td>
+                    <td>{amount > 0 ? formatCurrency(receivedAmount) : "Harga tidak tersedia"}</td>
+                    <td>{amount > 0 ? formatCurrency(remainingBalance) : "Harga tidak tersedia"}</td>
                     <td>
                       <span className={`status-badge ${isFullySettled ? "status-completed" : "status-waiting_dp"}`}>
                         {isFullySettled ? "Lunas (100%)" : "DP 50%"}

@@ -164,7 +164,7 @@ export async function fetchPreOrders(offset = 0): Promise<PreOrderPage> {
     let last = await adminCall("proxy", {
       method: "GET",
       path: "/rest/v1/preorder_orders",
-      query: `select=${select}&order=created_at.desc&limit=${PREORDER_PAGE_SIZE}&offset=${offset}`,
+      query: `select=${select}&order=created_at.desc,group_item_index.asc&limit=${PREORDER_PAGE_SIZE}&offset=${offset}`,
       prefer: "count=exact",
     });
     for (let attempt = 0; attempt < 5 && last.status >= 400; attempt++) {
@@ -180,7 +180,7 @@ export async function fetchPreOrders(offset = 0): Promise<PreOrderPage> {
       last = await adminCall("proxy", {
         method: "GET",
         path: "/rest/v1/preorder_orders",
-        query: `select=${select}&order=created_at.desc&limit=${PREORDER_PAGE_SIZE}&offset=${offset}`,
+        query: `select=${select}&order=created_at.desc,group_item_index.asc&limit=${PREORDER_PAGE_SIZE}&offset=${offset}`,
         prefer: "count=exact",
       });
     }
@@ -204,6 +204,42 @@ export async function fetchPreOrders(offset = 0): Promise<PreOrderPage> {
   const total = parseContentRangeTotal(headers.get("content-range"));
   const hasMore =
     total === null ? orders.length === PREORDER_PAGE_SIZE : offset + orders.length < total;
+
+  // Pastikan grup yang terpotong batas halaman (mis. 25 baris) tetap memuat
+  // seluruh anggota grupnya agar jumlah karya & daftar link WA tidak terlewat.
+  const loadedByGroup = new Map<string, { count: number; expected: number }>();
+  for (const order of orders) {
+    if (!order.group_id || (order.group_item_count || 0) <= 1) continue;
+    const entry = loadedByGroup.get(order.group_id) || {
+      count: 0,
+      expected: order.group_item_count || 0,
+    };
+    entry.count += 1;
+    entry.expected = Math.max(entry.expected, order.group_item_count || 0);
+    loadedByGroup.set(order.group_id, entry);
+  }
+  const incompleteGroupIds = Array.from(loadedByGroup.entries())
+    .filter(([, meta]) => meta.count < meta.expected)
+    .map(([groupId]) => groupId);
+
+  if (incompleteGroupIds.length > 0) {
+    const existingIds = new Set(orders.map(o => o.id));
+    const encodedIds = incompleteGroupIds.map(id => encodeURIComponent(id)).join(",");
+    const siblingRes = await adminCall("proxy", {
+      method: "GET",
+      path: "/rest/v1/preorder_orders",
+      query: `select=${PREORDER_SELECT}&group_id=in.(${encodedIds})&order=created_at.desc,group_item_index.asc`,
+    });
+    if (siblingRes.status < 400 && Array.isArray(siblingRes.data)) {
+      for (const raw of siblingRes.data) {
+        const normalized = normalizePreOrder(raw as Record<string, unknown>);
+        if (normalized.id && !existingIds.has(normalized.id)) {
+          existingIds.add(normalized.id);
+          orders.push(normalized);
+        }
+      }
+    }
+  }
 
   return { orders, hasMore, total };
 }
@@ -274,9 +310,13 @@ export async function updatePreOrderGroupStatus(groupId: string, status: string)
   }
 
   const now = new Date().toISOString();
+  const groupQuery =
+    status === "cancelled"
+      ? `group_id=eq.${encodeURIComponent(groupId)}`
+      : `group_id=eq.${encodeURIComponent(groupId)}&status=neq.cancelled`;
 
   await adminRequest("PATCH", "/rest/v1/preorder_orders", {
-    query: `group_id=eq.${encodeURIComponent(groupId)}`,
+    query: groupQuery,
     body: {
       status,
       updated_at: now,

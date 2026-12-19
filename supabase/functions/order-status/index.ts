@@ -149,8 +149,11 @@ Deno.serve(async (req: Request) => {
   try {
     const selectCols = [
       "id",
+      "group_id",
       "order_number",
       "group_number",
+      "group_item_index",
+      "group_item_count",
       "customer_name",
       "whatsapp",
       "product_name",
@@ -181,7 +184,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const rows = Array.isArray(data) ? data : [];
-    const matched = rows.filter((row) => {
+    let matched = rows.filter((row) => {
       const digits = normalizePhoneDigits((row as Record<string, unknown>).whatsapp);
       return digits.length >= 4 && safeEqual(digits.slice(-4), phoneLast4);
     });
@@ -197,7 +200,39 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    // Jika pelanggan mencari pakai nomor item ORD-... yang termasuk dalam grup,
+    // muat seluruh karya di grup tersebut agar jumlah karya & total tagihan sinkron.
+    const matchedGroupId = String((matched[0] as Record<string, unknown>).group_id || "").trim();
+    if (filterCol === "order_number" && matchedGroupId) {
+      const { data: siblingRows, error: siblingError } = await admin
+        .from("preorder_orders")
+        .select(selectCols)
+        .eq("group_id", matchedGroupId)
+        .order("group_item_index", { ascending: true });
+      if (!siblingError && Array.isArray(siblingRows) && siblingRows.length > 0) {
+        const verifiedSiblings = siblingRows.filter((row) => {
+          const digits = normalizePhoneDigits((row as Record<string, unknown>).whatsapp);
+          return digits.length >= 4 && safeEqual(digits.slice(-4), phoneLast4);
+        });
+        if (verifiedSiblings.length > 0) {
+          matched = verifiedSiblings;
+        }
+      }
+    }
+
     const first = matched[0] as Record<string, unknown>;
+    const activeMatched = matched.filter(
+      (raw) => String((raw as Record<string, unknown>).status || "").trim().toLowerCase() !== "cancelled"
+    );
+    const totalBasis = activeMatched.length > 0 ? activeMatched : matched;
+    const computedTotal = totalBasis.reduce(
+      (sum, raw) => sum + (Number((raw as Record<string, unknown>).total_amount) || 0),
+      0
+    );
+    const computedDp = totalBasis.reduce(
+      (sum, raw) => sum + (Number((raw as Record<string, unknown>).dp_amount) || 0),
+      0
+    );
     const items = matched.map((raw) => {
       const row = raw as Record<string, unknown>;
       const status = String(row.status || "new").trim().toLowerCase();
@@ -215,22 +250,29 @@ Deno.serve(async (req: Request) => {
         dp_verified_at: row.dp_verified_at || null,
         vault_locked: locked,
         vault_setup_url:
-          dpVerified && setupToken && (locked || !expired)
+          dpVerified && status !== "cancelled" && setupToken && (locked || !expired)
             ? `/vault-setup?token=${encodeURIComponent(setupToken)}`
             : null,
       };
     });
 
+    const summarySource = (activeMatched[0] || first) as Record<string, unknown>;
     return json(req, {
       ok: true,
       summary: {
-        group_number: String(first.group_number || first.order_number || orderNumber),
-        customer_name: String(first.customer_name || ""),
-        status: String(first.status || "new").trim().toLowerCase(),
-        total_amount: Number(first.group_total_amount || first.total_amount || 0),
-        dp_amount: Number(first.group_dp_amount || first.dp_amount || 0),
-        created_at: first.created_at || null,
-        dp_verified_at: first.dp_verified_at || null,
+        group_number: String(summarySource.group_number || summarySource.order_number || orderNumber),
+        customer_name: String(summarySource.customer_name || ""),
+        status: String(summarySource.status || "new").trim().toLowerCase(),
+        total_amount:
+          computedTotal > 0
+            ? computedTotal
+            : Number(summarySource.group_total_amount || summarySource.total_amount || 0),
+        dp_amount:
+          computedDp > 0
+            ? computedDp
+            : Number(summarySource.group_dp_amount || summarySource.dp_amount || 0),
+        created_at: summarySource.created_at || null,
+        dp_verified_at: summarySource.dp_verified_at || null,
         item_count: items.length,
       },
       items,
