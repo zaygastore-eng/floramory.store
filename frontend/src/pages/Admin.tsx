@@ -5,7 +5,6 @@ import {
   Box,
   ClipboardList,
   ChevronRight,
-  DollarSign,
   Download,
   LayoutDashboard,
   LogOut,
@@ -18,7 +17,6 @@ import {
   RefreshCw,
   Settings,
   TrendingUp,
-  Wallet,
 } from "lucide-react";
 import {
   archiveProduct,
@@ -33,7 +31,6 @@ import {
   hasSupabaseConfig,
   notifyDpConfirmed,
   restoreProduct,
-  signInAdmin,
   signOutAdmin,
   statusAdminSession,
   touchAdminSession,
@@ -51,308 +48,35 @@ import {
   type PreOrderStatusCounts,
   type HeroConfig,
 } from "@/lib/api";
-import BrandLogo from "@/components/BrandLogo";
 import { isSupabaseStorageUrl, productImageUrl, validateImageUrl } from "@/lib/images";
 import { formatHarga, normalizeWhatsApp, PRODUCTION_SITE_URL } from "@/lib/site";
-import { homeContent } from "@/content/homeContent";
 import { getVaultHook, getVaultMoment, getVaultSkin, vaultMomentLabel } from "@/lib/vaultDesign";
 import { FIXED_NUANSA_WARNA_OPTIONS, type FixedNuansaId } from "@/lib/reservation";
-import qrCardTemplateUrl from "@/assets/vault/qr-card-template.png";
-
-const BASE_URL_KEY = "fm_base_url";
-const WA_KEY = "fm_wa";
-const SIDEBAR_PREFERENCE_KEY = "fm_admin_sidebar_collapsed";
-
-const defaultHeroConfig: HeroConfig = {
-  eyebrow: homeContent.hero.eyebrow,
-  headline: homeContent.hero.headline,
-  description: homeContent.hero.description,
-  ctaText: homeContent.hero.ctaButton,
-  ctaLink: "#chapters",
-  bgImageUrl: homeContent.hero.bgImage,
-};
-
-const TIER_OPTIONS = [
-  { value: "classic", label: "A Chapter Classic" },
-  { value: "signature", label: "A Chapter Signature" },
-  { value: "masterpiece", label: "A Chapter Masterpiece" },
-];
-
-const ORDER_STATUSES = [
-  { value: "new", label: "Permintaan Baru" },
-  { value: "waiting_dp", label: "Menunggu DP Manual" },
-  { value: "dp_verified", label: "DP Diterima (50%)" },
-  { value: "in_production", label: "Produksi Atelier" },
-  { value: "completed", label: "Selesai / Terkirim" },
-  { value: "cancelled", label: "Dibatalkan" },
-] as const;
-
-function getOrderStatus(status?: string): typeof ORDER_STATUSES[number]["value"] {
-  const normalized = (status || "").toLowerCase();
-  if (normalized === "new") return "new";
-  if (["waiting_dp"].includes(normalized)) return "waiting_dp";
-  if (normalized === "dp_verified") return "dp_verified";
-  if (["in_production", "in_progress"].includes(normalized)) return "in_production";
-  if (["contacted", "paid", "completed"].includes(normalized)) return "completed";
-  return ORDER_STATUSES.find(option => option.value === normalized)?.value || "waiting_dp";
-}
-
-function isDpReceivedStatus(status?: string): boolean {
-  const normalized = (status || "").toLowerCase();
-  return ["paid", "dp_verified", "in_production", "in_progress", "completed"].includes(normalized);
-}
-
-type AdminTab = "dashboard" | "produk" | "pesanan" | "keuangan" | "pengaturan";
-
-interface FormState {
-  id: string;
-  tier: string;
-  kategori: string;
-  nama: string;
-  harga: string;
-  bunga: string;
-  deskripsi: string;
-  bahan: string;
-  ukuran: string;
-  namaPembeli: string;
-  recipientWhatsapp: string;
-  orderId: string;
-  dari: string;
-  pesan: string;
-  fotoProduk: string;
-  colorPhotos: Record<string, string>;
-  galleryPhotos: string[];
-  audioUrl: string;
-  audioDurasi: number;
-  videoUrl: string;
-  fotoVault: string;
-  isCatalog: boolean;
-}
-
-const MAX_GALLERY_PHOTOS = 4;
-
-function generateCatalogProductId(): string {
-  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
-  const time = Date.now().toString(36).slice(-4).toUpperCase();
-  return `CAT-${time}${rand}`;
-}
-
-const EMPTY: FormState = {
-  id: "",
-  tier: "classic",
-  kategori: "",
-  nama: "",
-  harga: "",
-  bunga: "",
-  deskripsi: "",
-  bahan: "",
-  ukuran: "",
-  namaPembeli: "",
-  recipientWhatsapp: "",
-  orderId: "",
-  dari: "",
-  pesan: "",
-  fotoProduk: "",
-  colorPhotos: {},
-  galleryPhotos: [],
-  audioUrl: "",
-  audioDurasi: 0,
-  videoUrl: "",
-  fotoVault: "",
-  isCatalog: true,
-};
-
-function productToForm(product: Product): FormState {
-  return {
-    id: product.id,
-    tier: product.tier || "classic",
-    kategori: product.kategori || product.bunga || "",
-    nama: product.nama_produk,
-    harga: product.harga,
-    bunga: product.bunga,
-    deskripsi: product.deskripsi,
-    bahan: product.bahan,
-    ukuran: product.ukuran,
-    namaPembeli: product.nama_pembeli,
-    recipientWhatsapp: product.recipient_whatsapp || "",
-    orderId: product.order_id || "",
-    dari: product.dari,
-    pesan: product.pesan_personal,
-    fotoProduk: product.foto_produk,
-    colorPhotos: { ...(product.color_photos || {}) },
-    galleryPhotos: product.gallery_photos || [],
-    audioUrl: product.audio_url || "",
-    audioDurasi: product.audio_durasi || 0,
-    videoUrl: product.video_url || "",
-    fotoVault: product.foto_vault || "",
-    isCatalog: true,
-  };
-}
-
-function getLocalOriginUrl(): string {
-  const { protocol, host } = window.location;
-  const base = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-  const origin = `${protocol}//${host}`;
-  return base ? `${origin}${base}` : origin;
-}
-
-function getAutoBaseUrl(): string {
-  return PRODUCTION_SITE_URL;
-}
-
-function parsePrice(value: string): number {
-  const digits = value.replace(/[^\d]/g, "");
-  return digits ? Number(digits) : 0;
-}
-
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
-function loadTemplateImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("Gagal memuat template kartu."));
-    image.src = src;
-  });
-}
-
-async function buildQrStickerCanvas(qrCanvas: HTMLCanvasElement): Promise<HTMLCanvasElement> {
-  const template = await loadTemplateImage(qrCardTemplateUrl);
-  const output = document.createElement("canvas");
-  output.width = 1200;
-  output.height = 1200;
-  const ctx = output.getContext("2d");
-  if (!ctx) throw new Error("Canvas QR tidak tersedia.");
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(template, 0, 0, 1200, 1200);
-  ctx.drawImage(qrCanvas, 80, 80, 1040, 1040);
-  return output;
-}
-
-function triggerPngDownload(canvas: HTMLCanvasElement, filename: string): void {
-  const link = document.createElement("a");
-  link.download = filename;
-  link.href = canvas.toDataURL("image/png");
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-}
-
-function LoginGate({ onLogin, notice }: { onLogin: () => void; notice?: string }) {
-  const supabaseReady = hasSupabaseConfig();
-  const [email, setEmail] = useState("");
-  const [pw, setPw] = useState("");
-  const [error, setError] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [shake, setShake] = useState(false);
-  const [show, setShow] = useState(false);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      await signInAdmin(email.trim(), pw);
-      onLogin();
-    } catch (err) {
-      setError(true);
-      setErrorMsg(err instanceof Error ? err.message : "Login Supabase gagal");
-      setShake(true);
-      setTimeout(() => setShake(false), 600);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (!supabaseReady) {
-    return (
-      <div className="login-screen admin-login-screen">
-        <div className="login-card">
-          <div className="login-logo" aria-label="A Chapter">
-            <BrandLogo className="brand-logo-img login-logo-img" />
-          </div>
-          <div className="login-subtitle">Admin Panel</div>
-          <div className="login-icon">Admin</div>
-          <p style={{ textAlign: "center", marginTop: 16, lineHeight: 1.6 }}>
-            Supabase belum dikonfigurasi.
-            <br />
-            Isi <code>VITE_SUPABASE_URL</code> dan{" "}
-            <code>VITE_SUPABASE_ANON_KEY</code> lalu buat akun admin di Supabase
-            Authentication untuk masuk.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="login-screen admin-login-screen">
-      <div className={`login-card${shake ? " shake" : ""}`}>
-        <div className="login-logo" aria-label="A Chapter">
-          <BrandLogo className="brand-logo-img login-logo-img" />
-        </div>
-        <div className="login-subtitle">Admin Panel</div>
-        <div className="login-icon">Admin</div>
-        {notice && (
-          <div
-            role="status"
-            style={{
-              margin: "0 0 14px",
-              padding: "10px 12px",
-              borderRadius: 10,
-              background: "rgba(197, 168, 128, 0.14)",
-              border: "1px solid rgba(197, 168, 128, 0.45)",
-              color: "#531B21",
-              fontSize: 13,
-              lineHeight: 1.55,
-              textAlign: "center",
-            }}
-          >
-            {notice}
-          </div>
-        )}
-        <form onSubmit={submit} style={{ width: "100%" }}>
-          <div className="login-input-wrap" style={{ marginBottom: 10 }}>
-            <input
-              className={`login-input${error ? " login-input-error" : ""}`}
-              type="email"
-              placeholder="Email admin Supabase"
-              value={email}
-              onChange={e => { setEmail(e.target.value); setError(false); }}
-              autoFocus
-            />
-          </div>
-          <div className="login-input-wrap">
-            <input
-              className={`login-input${error ? " login-input-error" : ""}`}
-              type={show ? "text" : "password"}
-              placeholder="Password Supabase"
-              value={pw}
-              onChange={e => { setPw(e.target.value); setError(false); }}
-            />
-            <button type="button" className="login-eye" onClick={() => setShow(s => !s)}>
-              {show ? "Hide" : "Show"}
-            </button>
-          </div>
-          {error && <div className="login-error">{errorMsg}</div>}
-          <button type="submit" className="login-btn" disabled={loading}>
-            {loading ? "Masuk..." : "Masuk"}
-          </button>
-        </form>
-        <p className="login-hint">
-          Gunakan akun admin yang dibuat di Supabase Authentication.
-        </p>
-      </div>
-    </div>
-  );
-}
+import {
+  BASE_URL_KEY,
+  EMPTY,
+  MAX_GALLERY_PHOTOS,
+  ORDER_STATUSES,
+  SIDEBAR_PREFERENCE_KEY,
+  TIER_OPTIONS,
+  WA_KEY,
+  buildQrStickerCanvas,
+  defaultHeroConfig,
+  formatCurrency,
+  generateCatalogProductId,
+  getAutoBaseUrl,
+  getLocalOriginUrl,
+  getOrderStatus,
+  isDpReceivedStatus,
+  parsePrice,
+  productToForm,
+  triggerPngDownload,
+  type AdminTab,
+  type FormState,
+} from "./admin/constants";
+import { LoginGate } from "./admin/LoginGate";
+import { DashboardTab } from "./admin/DashboardTab";
+import { FinancialReportTab } from "./admin/FinancialReportTab";
 
 export default function Admin() {
   const [authed, setAuthed] = useState(false);
@@ -2312,149 +2036,29 @@ export default function Admin() {
   const renderOrders = renderPreOrders;
 
   const renderFinancialReport = () => (
-    <>
-      <section className="admin-financial-stats">
-        <article className="admin-financial-card">
-          <span className="admin-financial-icon is-omzet"><DollarSign size={20} /></span>
-          <div><p>Total Omzet</p><strong>{formatCurrency(totalOmzet)}</strong></div>
-        </article>
-        <article className="admin-financial-card">
-          <span className="admin-financial-icon is-cash"><Wallet size={20} /></span>
-          <div>
-            <p>DP Manual Diterima</p>
-            <strong>{formatCurrency(totalCashIn)}</strong>
-            <small className="admin-financial-subtotal">Sisa piutang: {formatCurrency(totalRemaining)}</small>
-          </div>
-        </article>
-        <article className="admin-financial-card">
-          <span className="admin-financial-icon is-count"><ClipboardList size={20} /></span>
-          <div><p>Total Transaksi</p><strong>{financialTransactions.length}</strong></div>
-        </article>
-        <article className="admin-financial-card">
-          <span className="admin-financial-icon is-average"><TrendingUp size={20} /></span>
-          <div><p>Rata-rata Order</p><strong>{formatCurrency(averageTransaction)}</strong></div>
-        </article>
-      </section>
-      <div className="admin-panel-card">
-        <div className="admin-panel-head">
-          <div>
-            <h2>Daftar Transaksi</h2>
-            <p>{loadingOrders ? "Memuat seluruh data pre-order..." : `${financialTransactions.length} Pre-order terkonfirmasi (DP diterima atau lunas).`}</p>
-          </div>
-        </div>
-        <div className="admin-financial-controls">
-          <input
-            className="admin-form-input"
-            type="search"
-            value={financialSearch}
-            onChange={event => setFinancialSearch(event.target.value)}
-            placeholder="Cari pelanggan, WhatsApp, atau produk"
-            aria-label="Cari laporan keuangan"
-          />
-          <select
-            className="admin-form-select"
-            value={financialPeriod}
-            onChange={event => {
-              const value = event.target.value;
-              setFinancialPeriod(value === "month" || value === "30days" ? value : "all");
-            }}
-            aria-label="Filter periode laporan keuangan"
-          >
-            <option value="all">Semua periode</option>
-            <option value="month">Bulan ini</option>
-            <option value="30days">30 hari terakhir</option>
-          </select>
-          <button className="admin-outline-btn" onClick={exportFinancialReport} disabled={loadingOrders || filteredFinancialTransactions.length === 0}>
-            <Download size={16} /> Export Laporan Keuangan (CSV)
-          </button>
-        </div>
-        {loadingOrders ? (
-          <div className="manage-empty">Memuat laporan keuangan...</div>
-        ) : financialTransactions.length === 0 ? (
-          <div className="manage-empty">Belum ada Pre-order terkonfirmasi (DP diterima atau lunas).</div>
-        ) : filteredFinancialTransactions.length === 0 ? (
-          <div className="manage-empty">Tidak ada transaksi yang cocok dengan pencarian atau periode ini.</div>
-        ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table admin-financial-table">
-              <thead>
-                <tr><th>Tanggal</th><th>Pelanggan</th><th>Produk</th><th>Nilai Transaksi</th><th>Dibayar</th><th>Sisa</th><th>Status</th></tr>
-              </thead>
-              <tbody>
-                {filteredFinancialTransactions.map(({ order, product, amount, receivedAmount, remainingBalance, isFullySettled }) => (
-                  <tr key={order.id || `${order.whatsapp}-${order.created_at}`}>
-                    <td>{order.created_at ? new Date(order.created_at).toLocaleDateString("id-ID", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    }) : "-"}</td>
-                    <td>{order.customer_name || "Tanpa nama"}</td>
-                    <td>{product?.nama_produk || order.product_name || order.product_id || "Produk tidak ditemukan"}</td>
-                    <td>{product ? formatCurrency(amount) : "Harga tidak tersedia"}</td>
-                    <td>{product ? formatCurrency(receivedAmount) : "Harga tidak tersedia"}</td>
-                    <td>{product ? formatCurrency(remainingBalance) : "Harga tidak tersedia"}</td>
-                    <td>
-                      <span className={`status-badge ${isFullySettled ? "status-completed" : "status-waiting_dp"}`}>
-                        {isFullySettled ? "Lunas (100%)" : "DP 50%"}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th colSpan={3}>Total ({filteredFinancialTransactions.length} transaksi)</th>
-                  <th>{formatCurrency(filteredFinancialTransactions.reduce((sum, transaction) => sum + transaction.amount, 0))}</th>
-                  <th>{formatCurrency(filteredFinancialTransactions.reduce((sum, transaction) => sum + transaction.receivedAmount, 0))}</th>
-                  <th>{formatCurrency(filteredFinancialTransactions.reduce((sum, transaction) => sum + transaction.remainingBalance, 0))}</th>
-                  <th />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
-      </div>
-    </>
+    <FinancialReportTab
+      totalOmzet={totalOmzet}
+      totalCashIn={totalCashIn}
+      totalRemaining={totalRemaining}
+      averageTransaction={averageTransaction}
+      financialTransactionsCount={financialTransactions.length}
+      filteredFinancialTransactions={filteredFinancialTransactions}
+      loadingOrders={loadingOrders}
+      financialSearch={financialSearch}
+      onFinancialSearchChange={setFinancialSearch}
+      financialPeriod={financialPeriod}
+      onFinancialPeriodChange={setFinancialPeriod}
+      onExportCsv={exportFinancialReport}
+    />
   );
 
   const renderDashboard = () => (
-    <>
-      <section className="admin-stats-grid">
-        <div className="admin-stat-card"><span>{activeProducts.length}</span><p>Total produk</p></div>
-        {tierCounts.map(tier => (
-          <div className="admin-stat-card" key={tier.value}><span>{tier.count}</span><p>{tier.label}</p></div>
-        ))}
-        <div className="admin-stat-card"><span>{operationalCounts.new ?? 0}</span><p>Permintaan Baru</p></div>
-        <div className="admin-stat-card"><span>{operationalCounts.waiting_dp}</span><p>Menunggu DP Manual</p></div>
-        <div className="admin-stat-card"><span>{operationalCounts.dp_verified || 0}</span><p>DP Diterima (50%)</p></div>
-        <div className="admin-stat-card"><span>{operationalCounts.completed}</span><p>Selesai</p></div>
-      </section>
-      <div className="admin-panel-card">
-        <div className="admin-panel-head">
-          <div>
-            <h2>Produk terbaru</h2>
-            <p>5 entri terakhir dari sumber data.</p>
-          </div>
-        </div>
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead><tr><th>Nama Produk</th><th>Tier</th><th>Harga</th><th>Bunga</th></tr></thead>
-            <tbody>
-              {recentProducts.length === 0 ? (
-                <tr><td colSpan={4}>Belum ada produk aktif.</td></tr>
-              ) : recentProducts.map(product => (
-                <tr key={product.id}>
-                  <td>{product.nama_produk}</td>
-                  <td>{product.tier}</td>
-                  <td>{formatHarga(product.harga)}</td>
-                  <td>{product.bunga || "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </>
+    <DashboardTab
+      activeProductsCount={activeProducts.length}
+      tierCounts={tierCounts}
+      operationalCounts={operationalCounts}
+      recentProducts={recentProducts}
+    />
   );
 
   const renderSettings = () => (
