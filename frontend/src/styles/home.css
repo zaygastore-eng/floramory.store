@@ -115,7 +115,7 @@
 /* ── CRAFT MANIFESTO ── */
 
 /* ── SECTION COMMONS ── */
-.fm-section { padding: 6rem 2rem; }
+
 .order-center { text-align: center; display: block; }
 .section-eyebrow {
   font-size: 0.73rem; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase;
@@ -132,11 +132,10 @@
 /* ── QR FEATURE ── */
 
 /* ── FEATURE LIST ── */
-.feature-list li .dot { color: var(--sage); margin-top: 2px; }
 
 /* ── PRODUCT CATALOG ── */
 .catalog-section { max-width: 1200px; margin: 0 auto; }
-.catalog-header .section-desc { margin: 0; }
+
 .tier-tabs {
   display: flex;
   justify-content: center;
@@ -276,17 +275,7 @@
   pointer-events: none;
   user-select: none;
 }
-.product-monogram-inner {
-  font-family: var(--font-display, 'Cormorant Garamond', serif);
-  font-size: 1.8rem;
-  font-weight: 500;
-  color: var(--chapter-slate, #232B38);
-  border: 1px solid var(--chapter-gold, #C5A880);
-  padding: 18px 26px;
-  border-radius: 50%;
-  opacity: 0.75;
-  letter-spacing: 0.08em;
-}
+
 .product-badge {
   position: absolute;
   top: 12px;
@@ -419,20 +408,7 @@
 .modal-close:hover { background: #FFFFFF; }
 
 /* ── ARCHIVAL MEMORY VAULT SECTION ── */
-.vault-section {
-  background: var(--chapter-ivory, #FBF8F3);
-  color: var(--chapter-slate, #232B38);
-  border-top: 1px solid rgba(35, 43, 56, 0.08);
-  border-bottom: 1px solid rgba(35, 43, 56, 0.08);
-}
-.vault-inner {
-  max-width: 1100px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5rem;
-  align-items: center;
-}
+
 .vault-eyebrow {
   color: var(--chapter-taupe, #756C64);
   margin-bottom: 0.75rem;
@@ -457,291 +433,28 @@
   font-style: italic;
   color: var(--chapter-burgundy, #531B21);
 }
-.vault-desc {
-  font-family: var(--font-body);
-  font-size: 0.95rem;
-  color: var(--chapter-taupe, #756C64);
-  line-height: 1.8;
-  margin-bottom: 2rem;
-}
 
 /* ── THE FOLIO CONTAINER ── */
-.vault-simulator-wrap {
-  min-width: 0;
-  background: var(--chapter-surface, #FFFFFF);
-  border: 1px solid rgba(35, 43, 56, 0.08);
-  border-radius: 8px;
-  box-shadow: 0 20px 48px rgba(35, 43, 56, 0.08), 0 4px 12px rgba(35, 43, 56, 0.04);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-.vault-simulator-header {
-  background: rgba(251, 248, 243, 0.7);
-  padding: 12px 18px;
-  border-bottom: 1px solid rgba(35, 43, 56, 0.08);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.folio-label-left {
-  font-family: var(--font-body);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--chapter-taupe, #756C64);
-}
-.folio-label-right {
-  font-family: var(--font-body);
-  font-size: 0.65rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--chapter-taupe, #756C64);
-}
 
 /* ── TAB NAVIGATION ── */
-.vault-sim-nav {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0 1rem;
-  border-bottom: 1px solid rgba(35, 43, 56, 0.08);
-  background: var(--chapter-surface, #FFFFFF);
-  overflow-x: auto;
-}
-.vault-sim-btn {
-  font-family: var(--font-body);
-  font-size: 0.72rem;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--chapter-taupe, #756C64);
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  padding: 12px 14px;
-  min-height: 44px;
-  cursor: pointer;
-  transition: color 150ms ease, border-color 150ms ease;
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-}
-.vault-sim-btn:hover {
-  color: var(--chapter-burgundy, #531B21);
-}
-.vault-sim-btn.active {
-  color: var(--chapter-burgundy, #531B21);
-  font-weight: 600;
-  border-bottom: 2px solid var(--chapter-burgundy, #531B21);
-  background: transparent;
-  box-shadow: none;
-}
-.vault-sim-btn:focus-visible {
-  outline: 2px solid var(--chapter-burgundy, #531B21);
-  outline-offset: -2px;
-}
-.vault-sim-body {
-  min-width: 0;
-  padding: clamp(1.25rem, 3vw, 2rem);
-  min-height: 320px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-}
-.sim-panel {
-  width: 100%;
-  animation: folioFadeIn 200ms ease-out forwards;
-}
+
 @keyframes folioFadeIn {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 /* ── PANEL I: PHOTOGRAPH (FOLIO POLAROID) ── */
-.folio-polaroid {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.85rem;
-  width: 100%;
-  max-width: 320px;
-  margin: 0 auto;
-}
-.folio-polaroid-frame {
-  width: 100%;
-  background: #FFFFFF;
-  padding: 14px 14px 44px 14px;
-  border: 1px solid rgba(35, 43, 56, 0.08);
-  box-shadow: 0 8px 24px rgba(35, 43, 56, 0.08);
-  transform: rotate(-0.5deg);
-}
-.folio-polaroid-img {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  background: #e8ede4;
-  position: relative;
-}
-.folio-polaroid-img::after {
-  content: 'BOTANICAL SPECIMEN · JUNE 2026';
-  position: absolute;
-  bottom: 8px;
-  left: 10px;
-  font-family: var(--font-body);
-  font-size: 0.58rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(35, 43, 56, 0.45);
-}
-.folio-polaroid-script {
-  font-family: var(--font-script, 'Pinyon Script', cursive);
-  font-size: 1.35rem;
-  color: var(--chapter-burgundy, #531B21);
-  text-align: center;
-  margin-top: 1rem;
-  line-height: 1.25;
-}
-.folio-polaroid-stamp {
-  font-family: var(--font-body);
-  font-size: 0.62rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--chapter-taupe, #756C64);
-  border-top: 1px solid rgba(35, 43, 56, 0.08);
-  padding-top: 8px;
-  text-align: center;
-  width: 100%;
-}
 
 /* ── PANEL II: VOICE RECORD (FOLIO AUDIO) ── */
-.folio-audio-card {
-  width: 100%;
-  max-width: 400px;
-  margin: 0 auto;
-  background: #FFFFFF;
-  border: 1px solid rgba(35, 43, 56, 0.08);
-  border-radius: 6px;
-  padding: 1.75rem;
-  box-shadow: 0 4px 16px rgba(35, 43, 56, 0.05);
-}
-.folio-audio-kicker {
-  font-family: var(--font-body);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--chapter-taupe, #756C64);
-  margin-bottom: 1.25rem;
-}
-.folio-waveform {
-  display: flex;
-  align-items: center;
-  gap: 2.5px;
-  height: 44px;
-  background: rgba(35, 43, 56, 0.03);
-  border-radius: 4px;
-  padding: 0 10px;
-  margin-bottom: 1rem;
-}
-.folio-waveform span {
-  flex: 1;
-  min-width: 2px;
-  border-radius: 2px;
-  background: linear-gradient(to top, var(--chapter-burgundy, #531B21), var(--chapter-taupe, #756C64));
-  opacity: 0.7;
-}
-.folio-play-btn {
-  font-family: var(--font-body);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--chapter-burgundy, #531B21);
-  cursor: default;
-}
-.folio-audio-time {
-  font-family: var(--font-body);
-  font-size: 0.75rem;
-  color: var(--chapter-taupe, #756C64);
-  font-variant-numeric: tabular-nums;
-}
-.folio-audio-quote {
-  margin: 0;
-  padding-left: 14px;
-  border-left: 2px solid rgba(197, 168, 128, 0.5);
-}
-.folio-audio-quote p {
-  font-family: var(--font-display, 'Cormorant Garamond', Georgia, serif);
-  font-size: 1.15rem;
-  font-style: italic;
-  color: var(--chapter-slate, #232B38);
-  line-height: 1.6;
-  margin-bottom: 6px;
-}
-.folio-audio-quote footer {
-  font-family: var(--font-body);
-  font-size: 0.7rem;
-  color: var(--chapter-taupe, #756C64);
-  letter-spacing: 0.04em;
-}
 
 /* ── PANEL III: THE LETTER (FOLIO LETTER) ── */
-.folio-letter-body {
-  font-family: var(--font-display, 'Cormorant Garamond', Georgia, serif);
-  font-size: 1rem;
-  font-style: italic;
-  color: #514638;
-  line-height: 1.85;
-  margin-bottom: 1rem;
-  max-width: 65ch;
-}
-.folio-letter-sign {
-  font-family: var(--font-script, 'Pinyon Script', cursive);
-  font-size: 1.45rem;
-  color: var(--chapter-burgundy, #531B21);
-  margin-top: 1.25rem;
-}
 
 /* ── PANEL IV: HERBARIUM SPECIMEN (FOLIO HERBARIUM) ── */
-@media (max-width: 900px) {
-  .vault-inner {
-    grid-template-columns: 1fr;
-    gap: 3rem;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sim-panel { animation: none; }
-  .vault-sim-btn { transition: none; }
-}
-
 
 /* ── TRUST & FORM SECTIONS ── */
-.archival-stepper-label.active {
-  color: var(--chapter-burgundy, #531B21);
-  font-weight: 600;
-}
-.archival-stepper-label.complete {
-  color: var(--chapter-taupe, #756C64);
-  opacity: 0.6;
-}
-.order-step-content { animation: fadeInSim 0.28s ease both; }
-.form-field-hint {
-  display: block;
-  margin-top: 0.4rem;
-  color: var(--chapter-taupe, #756C64);
-  font-family: var(--font-body);
-  font-size: 0.72rem;
-  line-height: 1.45;
-}
 
 /* ── ABOUT ── */
-.about-copy .section-eyebrow { color: var(--brand-burgundy); }
-.about-copy .section-title { max-width: 540px; font-size: clamp(2.4rem, 4.5vw, 4rem); line-height: 1.04; letter-spacing: -0.02em; }
-.about-copy .section-title em { color: var(--brand-burgundy); }
-.about-copy .section-desc { max-width: 520px; font-size: 0.98rem; line-height: 1.85; }
+
 .stat-card { min-height: 160px; background: #f7f6f1; padding: clamp(1rem, 2vw, 1.6rem); }
 
 /* ── ORDER ── */
@@ -788,14 +501,7 @@
   grid-template-columns: 1fr 1fr;
   gap: 1rem;
 }
-.form-note {
-  font-family: var(--font-body);
-  font-size: 0.75rem;
-  color: var(--chapter-taupe, #756C64);
-  text-align: center;
-  margin-top: 10px;
-  line-height: 1.5;
-}
+
 .form-honeypot {
   position: absolute;
   left: -9999px;
@@ -804,57 +510,8 @@
   overflow: hidden;
   opacity: 0;
 }
-.form-prefill-indicator {
-  display: inline-block;
-  margin-top: 0.5rem;
-  padding: 0.25rem 0.6rem;
-  border-radius: 999px;
-  background: var(--chapter-powder-blue-light, #EBF2FA);
-  color: var(--chapter-burgundy, #531B21);
-  font-family: var(--font-body);
-  font-size: 0.75rem;
-  font-weight: 500;
-}
 
 /* 3. Official Archive Certificate */
-.certificate-seal {
-  display: inline-grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: var(--chapter-burgundy, #531B21);
-  color: #f7e9d8;
-  font-family: var(--font-body);
-  font-size: 0.72rem;
-  font-weight: 700;
-  margin-bottom: 1.25rem;
-  border: 1px solid var(--chapter-gold, #C5A880);
-  padding: 6px;
-  box-shadow: 0 4px 12px rgba(83, 27, 33, 0.25);
-}
-.certificate-seal-logo {
-  max-width: 36px;
-  width: 80%;
-  height: auto;
-  object-fit: contain;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
-}
-.order-reset-link {
-  font-family: var(--font-body);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--chapter-taupe, #756C64);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  transition: color 150ms ease;
-}
-.order-reset-link:hover {
-  color: var(--chapter-burgundy, #531B21);
-}
 
 /* ── FAQ ACCORDION ── */
 .faq-section {
@@ -964,12 +621,6 @@
 .footer-inner {
   max-width: 1200px;
   margin: 0 auto;
-}
-.footer-brand-col .brand-logo-text {
-  color: #FBF8F3;
-}
-.footer-brand-col .brand-logo-kicker {
-  color: var(--chapter-gold, #C5A880);
 }
 
 /* 4 Navigation Columns */

@@ -270,13 +270,6 @@
   border-radius: 6px;
 }
 
-.shop-alt-btn:hover,
-.shop-alt-btn.active {
-  background: var(--chapter-burgundy, #531B21);
-  color: #FFFFFF;
-  border-color: var(--chapter-burgundy, #531B21);
-}
-
 .shop-seo-section {
   padding: 5rem 2rem;
   background: #F6F5F2;
@@ -353,163 +346,6 @@
 /* ── 2. SINGLE STEMS GALLERY (/single-flowers) ── */
 
 /* ── 4. GIFT CARDS (/gift-card) ── */
-.giftcard-hero-section {
-  padding: 4.5rem 2rem;
-  background: var(--chapter-ivory);
-}
-
-.giftcard-container {
-  max-width: 1200px;
-  margin: 0 auto;
-}
-
-.giftcard-split {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr;
-  gap: clamp(2rem, 5vw, 4.5rem);
-  align-items: start;
-}
-
-@media (max-width: 900px) {
-  .giftcard-split {
-    grid-template-columns: 1fr;
-  }
-}
-
-.giftcard-box-card {
-  background: #FFFFFF;
-  border: 1px solid rgba(35, 43, 56, 0.08);
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 16px 40px rgba(35, 43, 56, 0.06);
-}
-
-.giftcard-box-presentation {
-  height: 380px;
-  background: linear-gradient(145deg, #f7f4ed 0%, #ebe5d8 100%);
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.giftbox-monogram-emboss {
-  font-family: var(--font-display);
-  font-size: 3rem;
-  color: #d4cbba;
-  letter-spacing: 0.1em;
-  border: 2px solid #d4cbba;
-  border-radius: 50%;
-  padding: 25px 35px;
-}
-
-.giftbox-ribbon-horizontal {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 18px;
-  background: #232B38;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-}
-
-.giftbox-ribbon-vertical {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 18px;
-  background: #232B38;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-}
-
-.giftbox-real-bloom {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  z-index: 2;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(35, 43, 56, 0.1);
-  border-radius: 4px;
-  padding: 6px 10px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.giftbox-real-bloom small {
-  font-family: var(--font-body);
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--chapter-burgundy);
-}
-
-.giftbox-caption {
-  padding: 1.5rem;
-  text-align: center;
-  border-top: 1px solid rgba(35, 43, 56, 0.08);
-}
-
-.giftbox-caption p {
-  font-family: var(--font-body);
-  font-size: 0.82rem;
-  color: var(--chapter-taupe);
-  margin: 0;
-  line-height: 1.5;
-}
-
-.giftcard-title {
-  font-family: var(--font-display);
-  font-size: clamp(2.2rem, 4vw, 3rem);
-  font-weight: 400;
-  color: var(--chapter-slate);
-  line-height: 1.15;
-  margin: 0.5rem 0 1rem;
-}
-
-.giftcard-rating-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  margin-bottom: 2rem;
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid rgba(35, 43, 56, 0.08);
-}
-
-.denom-btn.active {
-  background: var(--chapter-burgundy);
-  color: #FFFFFF;
-  border-color: var(--chapter-burgundy);
-}
-
-.delivery-pill.active {
-  border-color: var(--chapter-burgundy);
-  background: var(--chapter-powder-blue-light);
-}
-
-.giftcard-summary-bar {
-  background: #FFFFFF;
-  border: 1px solid rgba(35, 43, 56, 0.1);
-  border-radius: 6px;
-  padding: 1.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
-  margin-top: 2rem;
-  flex-wrap: wrap;
-}
-
-.giftcard-submit-btn {
-  flex: 1;
-  min-width: 200px;
-  text-align: center;
-}
-
-.giftcard-faq-section {
-  padding: 5rem 2rem;
-  background: #F6F5F2;
-}
 
 /* ── 5. ABOUT US (/about) ── */
 .about-hero-section {
@@ -1089,12 +925,6 @@ button.pdp-main-viewport {
   color: var(--chapter-taupe, #756C64);
   line-height: 1.8;
   margin: 0;
-}
-
-.frame-finish-btn.active {
-  background: #FFFFFF;
-  border-color: var(--chapter-burgundy, #531B21);
-  box-shadow: 0 0 0 1px var(--chapter-burgundy, #531B21);
 }
 
 .pdp-pairings-section {

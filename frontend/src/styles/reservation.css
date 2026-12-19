@@ -237,64 +237,19 @@
   color: var(--pv-muted);
 }
 
-.public-v2 .pdp-assurance {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.65rem 1.25rem;
-  width: 100%;
-  padding: 1rem 0;
-  border-bottom: 1px solid rgba(107, 31, 42, 0.12);
-}
 
-.public-v2 .pdp-assurance-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
 
-.public-v2 .pdp-assurance-item span {
-  font-family: var(--pv-body);
-  font-size: 0.62rem;
-  font-weight: 600;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  color: var(--pv-muted);
-}
 
-.public-v2 .pdp-assurance-item strong {
-  font-family: var(--pv-body);
-  font-size: 0.78rem;
-  font-weight: 500;
-  line-height: 1.45;
-  color: var(--pv-ink);
-}
 
-.public-v2 .pdp-reservation-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 
-.public-v2 .pdp-reservation-steps li {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-family: var(--pv-body);
-  font-size: 0.7rem;
-  line-height: 1.45;
-  color: var(--pv-muted);
-}
 
-.public-v2 .pdp-reservation-steps span {
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: var(--pv-gold);
-}
+
+
+
+
+
+
+
 
 .public-v2 .pdp-cta-group {
   display: flex;
@@ -348,10 +303,7 @@
     align-items: flex-start;
   }
 
-  .public-v2 .pdp-assurance,
-  .public-v2 .pdp-reservation-steps {
-    grid-template-columns: 1fr;
-  }
+  
 
   .public-v2 .pdp-swatch {
     padding-right: 0.6rem;
@@ -925,30 +877,14 @@
   color: var(--pv-wine);
 }
 
-.reservation-success-summary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem 1.25rem;
-  margin: 0 auto 1.4rem;
-  font-family: var(--pv-body);
-  font-size: 0.78rem;
-  color: var(--pv-muted);
-}
+
 
 .reservation-success .reservation-primary-btn {
   width: auto;
   min-width: 260px;
 }
 
-.reservation-success-note {
-  max-width: 52ch;
-  margin: 1rem auto 0.5rem;
-  font-family: var(--pv-body);
-  font-size: 0.78rem;
-  line-height: 1.6;
-  color: var(--pv-muted);
-}
+
 
 /* ── ESB-STYLE STICKY CHECKOUT BAR ── */
 .esb-sticky-bar {

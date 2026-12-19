@@ -145,11 +145,6 @@
   text-overflow: ellipsis;
 }
 
-.admin-brand strong .admin-brand-logo-img {
-  height: 34px;
-  max-width: 140px;
-}
-
 .admin-brand span {
   display: block;
   margin-top: 2px;
@@ -472,36 +467,6 @@
   box-shadow: 0 8px 24px -4px rgba(35, 43, 56, 0.08);
 }
 
-.admin-stat-card span.stat-num {
-  display: block;
-  font-family: var(--font-display);
-  font-size: 2.6rem;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--admin-slate);
-  margin-bottom: 0.4rem;
-}
-
-.admin-stat-card span.stat-num.highlight {
-  color: var(--admin-burgundy);
-}
-
-.admin-stat-card p.stat-label {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--admin-taupe);
-}
-
-.admin-stat-card span.stat-sub {
-  display: block;
-  margin-top: 6px;
-  font-size: 0.76rem;
-  color: rgba(122, 112, 103, 0.85);
-}
-
 /* ── PANELS & CARDS ── */
 .admin-panel-card {
   background: var(--admin-surface);
@@ -744,25 +709,6 @@
   overflow-wrap: anywhere;
 }
 
-.admin-product-recipient {
-  font-size: 0.8rem;
-  overflow-wrap: anywhere;
-}
-
-.admin-product-recipient > svg {
-  display: inline-block;
-  vertical-align: -2px;
-}
-
-.admin-product-recipient a {
-  color: var(--admin-slate);
-  text-decoration: none;
-}
-
-.admin-product-recipient a:hover {
-  text-decoration: underline;
-}
-
 .admin-product-status {
   display: inline-flex;
   align-items: center;
@@ -950,12 +896,6 @@
 
 .admin-order-group-detail strong {
   font-weight: 600;
-}
-
-.admin-group-verify {
-  width: 100%;
-  margin-top: 8px;
-  justify-content: center;
 }
 
 .admin-status-caption {
@@ -1152,16 +1092,6 @@
   background: var(--admin-bg);
 }
 
-.admin-list-actions button.btn-burgundy {
-  background: var(--admin-burgundy);
-  color: #FFFFFF;
-  border-color: var(--admin-burgundy);
-}
-
-.admin-list-actions button.btn-burgundy:hover {
-  background: var(--admin-burgundy-hover);
-}
-
 .admin-list-actions button.danger {
   color: #DC2626;
   border-color: rgba(220, 38, 38, 0.25);
@@ -1169,17 +1099,6 @@
 
 .admin-list-actions button.danger:hover {
   background: #FEE2E2;
-}
-
-.admin-list-actions a.btn-whatsapp {
-  background: #25D366;
-  color: #FFFFFF;
-  border-color: #25D366;
-  font-weight: 600;
-}
-
-.admin-list-actions a.btn-whatsapp:hover {
-  background: #1EBE5D;
 }
 
 .admin-tier-badge {
@@ -1456,32 +1375,6 @@
 }
 
 /* ── TYPE PILLS ── */
-.admin-type-pills {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.admin-type-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 1.25rem;
-  border: 1px solid var(--admin-border);
-  border-radius: 999px;
-  background: var(--admin-surface);
-  color: var(--admin-slate);
-  font: 500 0.84rem var(--font-body);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.admin-type-pill.active {
-  border-color: var(--admin-burgundy);
-  background: var(--admin-burgundy);
-  color: #FFFFFF;
-}
 
 /* ── MODALS & INSPECTORS ── */
 
